@@ -31,7 +31,6 @@ It serves http://localhost:11200 (`/stats`, `/pairings`, `/games`, `/players/<ga
   - `logs/`: `mcc_hub.log`, which rotates.
   - `clip_map_guesses.json`: maps guessed by eye for clips no report names.
   - `encode_sizes.jsonl`: every target-size encode attempt.
-- `notebooks/`: analysis notebooks that aren't part of the app (`Carnage-Report.ipynb`). They put the folder above on `sys.path` and import from `mcc_hub`.
 
 Outside this folder:
 - **Clips:** `~/Videos/NVIDIA/Halo  The Master Chief Collection` (note the two spaces). It has these subfolders:

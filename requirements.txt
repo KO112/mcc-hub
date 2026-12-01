@@ -3,4 +3,3 @@ uvicorn
 pydantic
 pydantic-xml
 psutil
-pandas       # Only for the notebook (notebooks/Carnage-Report.ipynb)

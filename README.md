@@ -64,8 +64,6 @@ python -m venv .venv
 .\.venv\Scripts\python.exe -m mcc_hub
 ```
 
-`pandas` in `requirements.txt` is only for the notebook in `notebooks/`; the app doesn't need it.
-
 
 ## Usage
 

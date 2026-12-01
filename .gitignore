@@ -1,6 +1,5 @@
 # Python
 __pycache__/
-.ipynb_checkpoints/
 
 # Everything the app reads & writes (the reports, logs, map guesses, etc.)
 data/
