@@ -1,6 +1,6 @@
 """Load the archived Halo 3 carnage reports, and match clips to the games they were recorded in.
 
-Used by `carnage_report_routes.py` (a game's clips) and `mcc_hub_app.py` (a clip's game). A clip is matched by when
+Used by `carnage_report_routes.py` (a game's clips) and `app.py` (a clip's game). A clip is matched by when
 NVIDIA saved it, i.e. its file's modified time (which renames keep): an instant replay ends on the moment it was saved,
 so that moment falls inside the game, or shortly after it ended (the clip then shows how it ended).
 """
@@ -18,8 +18,8 @@ import threading
 import pydantic
 
 # Internal
-import carnage_report_tracker as tracker
-from carnage_report_model import GameMetadata, MultiplayerCarnageReport, Player
+from . import carnage_report_tracker as tracker
+from .carnage_report_model import GameMetadata, MultiplayerCarnageReport, Player
 
 logger = logging.getLogger("carnage_games")
 

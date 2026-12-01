@@ -1,6 +1,6 @@
 """The MCC Hub's Halo 3 carnage report pages & API: player stats, player pairings, and each game with its clips.
 
-Included in `mcc_hub_app.py`, which also runs the report tracker in the background.
+Included in `app.py`, which also runs the report tracker in the background.
 """
 
 # Delay annotations evaluation to allow forward references
@@ -19,14 +19,15 @@ import pydantic
 from fastapi.responses import FileResponse
 
 # Internal
-import carnage_games
-import clip_library as clips
-from carnage_games import LoadedGame, load_games
-from carnage_report_model import Player
+from . import STATIC_DIR
+from . import carnage_games
+from . import clip_library as clips
+from .carnage_games import LoadedGame, load_games
+from .carnage_report_model import Player
 
 logger = logging.getLogger("carnage_reports")
 
-PAGE_HTML = pathlib.Path(__file__).resolve().parent / "static" / "carnage_reports.html"
+PAGE_HTML = STATIC_DIR / "carnage_reports.html"
 
 TEAM_NAMES = ["Red", "Blue", "Green", "Orange", "Purple", "Gold", "Brown", "Pink"]
 

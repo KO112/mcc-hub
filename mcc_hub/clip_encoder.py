@@ -26,6 +26,9 @@ from typing import Any, Callable
 import psutil
 import pydantic
 
+# Internal
+from . import DATA_DIR
+
 logger = logging.getLogger("clip_encoder")
 
 VIDCODER_DB = pathlib.Path(os.environ["APPDATA"]) / "VidCoder" / "VidCoder.sqlite"
@@ -43,7 +46,7 @@ TARGET_OFFSETS_MB = ((4.0, -1.7), (6.0, -1.0), (9.0, -0.2), (15.0, 0.5), (math.i
 # Each retry aims this much lower, or as many of these lower as the last attempt's overshoot says it'll take
 RETRY_STEP_MB = 0.5
 # Every target-size encode's attempts, to check how often the preset's target needs a retry (aim: at most 10%)
-SIZE_LOG = pathlib.Path(__file__).resolve().parent / "data" / "encode_sizes.jsonl"
+SIZE_LOG = DATA_DIR / "encode_sizes.jsonl"
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Don't flash console windows when running under pythonw
 

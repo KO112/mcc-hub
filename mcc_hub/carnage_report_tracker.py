@@ -6,8 +6,8 @@ de-duplicated by `GameUniqueId`. If a matching theater film is found, a `.json` 
 name/variant & game start time is written next to it. Reports moved into `./data/Carnage-Reports/Archive` (by hand) are
 left out of the stats, but still count as seen, so they aren't copied back while MCC still has them.
 
-Can be run standalone (`python carnage_report_tracker.py`), but is normally started as a background
-thread by `mcc_hub_app.py`.
+Can be run standalone (`python -m mcc_hub.carnage_report_tracker`), but is normally started as a background
+thread by `app.py`.
 """
 
 # Standard
@@ -21,12 +21,13 @@ import time
 import xml.etree.ElementTree as ET
 
 # Internal
-from carnage_report_model import GameMetadata
+from . import DATA_DIR
+from .carnage_report_model import GameMetadata
 
 logger = logging.getLogger("carnage_tracker")
 
 WATCH_DIR = pathlib.Path.home() / "AppData/LocalLow/MCC/Temporary"
-REPORTS_DIR = pathlib.Path(__file__).resolve().parent / "data" / "Carnage-Reports"
+REPORTS_DIR = DATA_DIR / "Carnage-Reports"
 ARCHIVE_DIR = REPORTS_DIR / "Archive"  # Reports left out of the stats (moved here by hand)
 REPORT_GLOB = "mpcarnagereport*.xml"
 FILM_GLOB = "UserContent/*/Movie/*.mov"

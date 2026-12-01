@@ -1,7 +1,7 @@
 """Models for MCC's Halo 3 multiplayer carnage reports (`mpcarnagereport*.xml`), parsed with pydantic-xml, plus the map
 & start time recovered from each game's theater film (`GameMetadata`, a JSON sidecar next to each archived report).
 
-pandas is only needed for the DataFrame helpers (used by `scripts/Carnage-Report.ipynb`), so it's imported there rather
+pandas is only needed for the DataFrame helpers (used by `notebooks/Carnage-Report.ipynb`), so it's imported there rather
 than slowing down the app's start.
 """
 

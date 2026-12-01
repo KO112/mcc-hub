@@ -24,10 +24,10 @@ from typing import Literal
 import pydantic
 
 # Local
-import clip_encoder as encoder
-import clip_library as clips
+from . import clip_encoder as encoder
+from . import clip_library as clips
 
-logger = logging.getLogger(__name__)
+logger = logging.getLogger("clip_compare")
 
 COMPARE_DIR = clips.CLIPS_DIR / "Compare"
 GOP = ["-g", "120"]  # 2 s between keyframes (vs the originals' 0.5 s), so seeking stays quick

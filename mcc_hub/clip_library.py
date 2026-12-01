@@ -10,7 +10,7 @@
 - Jobs (encodes and renames) run on a pool of workers on the GPU (`ENCODER_SLOTS`), manual ones ahead
   of automatic ones. A clip only ever has one job running at a time, so renames never race an encode reading it.
 
-Normally started as background threads by `mcc_hub_app.py`.
+Normally started as background threads by `app.py`.
 """
 
 # Delay annotations evaluation to allow forward references
@@ -35,18 +35,16 @@ from typing import Literal
 import pydantic
 
 # Internal
-import clip_encoder as encoder
+from . import clip_encoder as encoder
 
 logger = logging.getLogger("clip_library")
 
 CLIPS_DIR = pathlib.Path.home() / "Videos" / "NVIDIA" / "Halo  The Master Chief Collection"
 OUTPUT_DIR = CLIPS_DIR / "Edited"  # Manual edits (its subfolders are ignored, so old encodes can be archived there)
 AUTO_DIR = CLIPS_DIR / "Auto"
-# Copies of clips with the mic on its own track, mixed in for playback (see playback_file). Next to the clips, as they're
-# about as big
-MIXED_DIR = CLIPS_DIR / "Mixed"
-CACHE_DIR = pathlib.Path(__file__).resolve().parent / "data" / "clip_cache"
-THUMB_DIR = CACHE_DIR / "thumbs"
+CACHE_DIR = CLIPS_DIR / "Cache"  # What the app keeps about the clips (beside them, not in the repo)
+THUMB_DIR = CACHE_DIR / "Thumbs"
+MIXED_DIR = CACHE_DIR / "Mixed"  # Copies of clips with the mic on its own track, mixed in for playback (see playback_file)
 STATE_FILE = CACHE_DIR / "state.json"
 
 VIDEO_SUFFIXES = {".mp4", ".mkv", ".mov"}

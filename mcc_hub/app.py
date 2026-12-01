@@ -1,9 +1,6 @@
-"""MCC Hub: a FastAPI web app for trimming, renaming & encoding MCC clips, and Halo 3 carnage report stats.
+"""MCC Hub's app: the clip API & media routes, plus the carnage report pages & API from `carnage_report_routes.py`.
 
-Also runs the clip watcher, the encoder & the carnage report tracker in the background. The carnage report pages & API
-are in `carnage_report_routes.py`.
-
-Run with `pythonw mcc_hub_app.py` (no console window), then open http://localhost:11200
+Also runs the clip watcher, the encoder & the carnage report tracker in the background. Started by `__main__.py`.
 """
 
 # Delay annotations evaluation to allow forward references
@@ -28,22 +25,21 @@ import uvicorn
 from fastapi.responses import FileResponse, RedirectResponse
 
 # Internal
-import carnage_games
-import carnage_report_routes
-import carnage_report_tracker as tracker
-import clip_compare
-import clip_encoder as encoder
-import clip_library as clips
+from . import DATA_DIR, STATIC_DIR
+from . import carnage_games
+from . import carnage_report_routes
+from . import carnage_report_tracker as tracker
+from . import clip_compare
+from . import clip_encoder as encoder
+from . import clip_library as clips
 
 logger = logging.getLogger("mcc_hub")
 
 HOST = "localhost"
 PORT = 11200
-APP_DIR = pathlib.Path(__file__).resolve().parent
-DATA_DIR = APP_DIR / "data"  # Everything the app reads & writes besides the clips (see CLAUDE.md)
 LOG_DIR = DATA_DIR / "logs"
-INDEX_HTML = APP_DIR / "static" / "clip_editor.html"
-COMPARE_HTML = APP_DIR / "static" / "clip_compare.html"
+INDEX_HTML = STATIC_DIR / "clip_editor.html"
+COMPARE_HTML = STATIC_DIR / "clip_compare.html"
 # Maps guessed from the video for clips no carnage report names one for, keyed by when the clip was saved (its file's
 # modified time, which renames keep): {"2026-09-29T22:09:48": {"clip": "In-the-Crack-01", "map": "Guardian"}}
 MAP_GUESSES_JSON = DATA_DIR / "clip_map_guesses.json"
@@ -476,7 +472,7 @@ def configure_logging() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", handlers=handlers)
 
 
-if __name__ == "__main__":
+def main() -> None:
     configure_logging()
     logger.info("Starting on http://%s:%d", HOST, PORT)
     uvicorn.run(app, host=HOST, port=PORT, log_config=None, access_log=False)
