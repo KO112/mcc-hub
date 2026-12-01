@@ -21,13 +21,13 @@ import time
 import xml.etree.ElementTree as ET
 
 # Internal
-from . import DATA_DIR
-from .carnage_report_model import GameMetadata
+from . import carnage_report_model as model
+from . import paths
 
 logger = logging.getLogger("carnage_tracker")
 
 WATCH_DIR = pathlib.Path.home() / "AppData/LocalLow/MCC/Temporary"
-REPORTS_DIR = DATA_DIR / "carnage-reports"
+REPORTS_DIR = paths.DATA_DIR / "carnage-reports"
 ARCHIVE_DIR = REPORTS_DIR / "archive"  # Reports left out of the stats (moved here by hand)
 REPORT_GLOB = "mpcarnagereport*.xml"
 FILM_GLOB = "UserContent/*/Movie/*.mov"
@@ -74,6 +74,7 @@ HALO3_MAPS = {
     "zanzibar": "Last Resort",
 }
 FILM_NAME_RE = re.compile(r"^[a-z]+_(?P<code>.+)_[0-9A-F]{8}_[0-9A-F]{8}$")
+
 # e.g. "TG2v2 TS on TG2v2 Amplified, Monday October 12, 2026 23:07:58"
 FILM_DESC_RE = re.compile(rb"([ -~]+), [A-Za-z]+ ([A-Za-z]+ \d{1,2}, \d{4} \d{2}:\d{2}:\d{2})")
 
@@ -123,10 +124,10 @@ def map_display_name(code: str) -> str:
     return code.replace("_", " ").title()
 
 
-def parse_film(film_path: pathlib.Path, game_type: str | None) -> GameMetadata | None:
+def parse_film(film_path: pathlib.Path, game_type: str | None) -> model.GameMetadata | None:
     """Read map/start info from a film's header; returns None if it's not for this game type."""
     header = film_path.read_bytes()[:1024]
-    meta = GameMetadata(film_file=film_path.name)
+    meta = model.GameMetadata(film_file=film_path.name)
 
     if match := FILM_NAME_RE.match(film_path.stem):
         meta.map_code = match["code"]
@@ -150,7 +151,7 @@ def parse_film(film_path: pathlib.Path, game_type: str | None) -> GameMetadata |
     return meta
 
 
-def find_film_metadata(report_path: pathlib.Path, ended_at: datetime.datetime) -> GameMetadata | None:
+def find_film_metadata(report_path: pathlib.Path, ended_at: datetime.datetime) -> model.GameMetadata | None:
     match = GAME_TYPE_RE.search(report_path.read_bytes())
     game_type = match[1].decode() if match else None
     end_ts = ended_at.timestamp()

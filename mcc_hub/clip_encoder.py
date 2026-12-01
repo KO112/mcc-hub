@@ -20,14 +20,14 @@ import sqlite3
 import subprocess
 import tempfile
 import time
-from typing import Any, Callable
+import typing
 
 # External
 import psutil
 import pydantic
 
 # Internal
-from . import DATA_DIR
+from . import paths
 
 logger = logging.getLogger("clip_encoder")
 
@@ -35,18 +35,22 @@ VIDCODER_DB = pathlib.Path(os.environ["APPDATA"]) / "VidCoder" / "VidCoder.sqlit
 DEFAULT_PRESET = "MCC"
 
 MIB = 1024 * 1024
+
 # Discord's upload limit: "20 MiB for all users" (20,971,520 bytes, per docs.discord.com/developers/reference, Oct 2026),
 # what Explorer calls 20 MB. Target-size encodes are redone until they're under it
 SIZE_LIMIT_MB = 20.0
 MAX_SIZE_ATTEMPTS = 6
+
 # What to aim for, relative to the preset's target, by clip length: (up to this many seconds, MiB to add). AV1 NVENC
 # overshoots short clips (~+10% under 6 s, up to +18%) and undershoots longer ones by ~1-3% (measured on 90 edits at
 # 1440p / 19 MiB, 2026-10-30). Tuned for the biggest files that still need a retry on at most 10% of encodes (medians ~19 MiB)
 TARGET_OFFSETS_MB = ((4.0, -1.7), (6.0, -1.0), (9.0, -0.2), (15.0, 0.5), (math.inf, 0.3))
+
 # Each retry aims this much lower, or as many of these lower as the last attempt's overshoot says it'll take
 RETRY_STEP_MB = 0.5
+
 # Every target-size encode's attempts, to check how often the preset's target needs a retry (aim: at most 10%)
-SIZE_LOG = DATA_DIR / "encode_sizes.jsonl"
+SIZE_LOG = paths.DATA_DIR / "encode_sizes.jsonl"
 
 NO_WINDOW = getattr(subprocess, "CREATE_NO_WINDOW", 0)  # Don't flash console windows when running under pythonw
 
@@ -55,7 +59,7 @@ CPU_CORES_FREE = 2  # Cores that CPU-heavy work leaves alone, so the rest of the
 
 def limit_cpu() -> None:
     """Keep this process, and every ffmpeg it starts (they inherit both), off the first CPU_CORES_FREE cores and at
-    below normal priority, so anything interactive gets the CPU first."""
+        below normal priority, so anything interactive gets the CPU first."""
     logical = psutil.cpu_count()
     per_core = logical // (psutil.cpu_count(logical=False) or logical)  # Windows numbers a core's 2 threads next to each other
     process = psutil.Process()
@@ -83,7 +87,7 @@ FFPROBE = find_tool("ffprobe")
 
 class Preset(pydantic.BaseModel):
     name: str
-    profile: dict[str, Any]
+    profile: dict[str, typing.Any]
 
     @property
     def target_size_mb(self) -> float | None:
@@ -140,10 +144,10 @@ class VideoInfo(pydantic.BaseModel):
 
 class SlowMo(pydantic.BaseModel):
     """A range of the source replayed in slow motion after the main range, with its audio slowed (& pitched down) to
-    match, optionally magnified on the middle of the frame."""
+        match, optionally magnified on the middle of the frame."""
     start: float = pydantic.Field(ge=0)
     end: float = pydantic.Field(gt=0)
-    speed: float = pydantic.Field(ge=0.1)  # e.g. 0.5 = half speed, twice as long (over 1 speeds it up instead)
+    speed: float = pydantic.Field(ge=0.1)           # e.g. 0.5 = half speed, twice as long (over 1 speeds it up instead)
     zoom: float = pydantic.Field(1.0, ge=1, le=10)  # e.g. 2.5 = the middle 1/2.5 of the preset's frame, scaled up to fill it
 
     @property
@@ -171,18 +175,18 @@ def probe(path: pathlib.Path) -> VideoInfo:
     stream = next(stream for stream in data["streams"] if stream.get("codec_type") == "video")
     num, _, den = stream.get("avg_frame_rate", "0/1").partition("/")
     return VideoInfo(
-        duration=float(data["format"]["duration"]),
-        width=stream["width"],
-        height=stream["height"],
-        fps=float(num) / float(den or 1) if float(den or 1) else 0.0,
-        video_codec=stream["codec_name"],
-        audio_tracks=sum(stream.get("codec_type") == "audio" for stream in data["streams"]),
+        duration = float(data["format"]["duration"]),
+        width = stream["width"],
+        height = stream["height"],
+        fps = float(num) / float(den or 1) if float(den or 1) else 0.0,
+        video_codec = stream["codec_name"],
+        audio_tracks = sum(stream.get("codec_type") == "audio" for stream in data["streams"]),
     )
 
 
 def make_mixed_copy(source: pathlib.Path, dest: pathlib.Path, audio_tracks: int) -> None:
     """A copy of `source` for playing in the browser, which only plays a file's first audio track: the same video stream,
-    with every audio track mixed into one (see MIC_MIX)."""
+        with every audio track mixed into one (see MIC_MIX)."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     temp = dest.with_name(dest.stem + ".partial" + dest.suffix)
     try:
@@ -220,6 +224,7 @@ NVENC_PRESETS = {"fastest": "p1", "faster": "p2", "fast": "p3", "medium": "p4", 
 NVENC_OPTIONS = {"bframes": "-bf", "rc-lookahead": "-rc-lookahead", "ref": "-refs"}
 AUDIO_ENCODERS = {"av_aac": "aac", "ca_aac": "aac", "opus": "libopus", "ac3": "ac3", "eac3": "eac3", "flac24": "flac", "mp3": "libmp3lame"}
 MIXDOWN_CHANNELS = {"mono": 1, "stereo": 2, "dpl1": 2, "dpl2": 2, "5point1": 6}
+
 # Clips recorded with the mic on its own track (game audio first, then the mic, same start & length): encodes of the first
 # track mix every track in at full level, limited so the sum can't clip (the mic is often as loud as the game)
 MIC_MIX = "amix=inputs={count}:duration=first:normalize=0,alimiter=limit=0.97:level=0:latency=1"
@@ -252,7 +257,7 @@ def nvenc_works(encoder: str, gpu: int) -> bool:
 
 def gpu_for(preset: Preset, gpu: int | None) -> int | None:
     """`gpu`, or another GPU when it can't do the preset's NVENC encoder (sharing that GPU's engines is still faster
-    than the CPU). None (the default GPU) is left alone."""
+        than the CPU). None (the default GPU) is left alone."""
     encoder = VIDEO_ENCODERS.get(preset.profile.get("VideoEncoder", ""), "hevc_nvenc")
     if gpu is None or not encoder.endswith("_nvenc") or nvenc_works(encoder, gpu):
         return gpu
@@ -265,7 +270,7 @@ def even(value: float) -> int:
     return max(2, int(round(value / 2)) * 2)
 
 
-def video_filters(profile: dict[str, Any], info: VideoInfo, zoom: float = 1.0) -> list[str]:
+def video_filters(profile: dict[str, typing.Any], info: VideoInfo, zoom: float = 1.0) -> list[str]:
     """`zoom` > 1 magnifies the middle of the preset's frame, keeping its output size (for slow-mo replays)."""
     filters = []
     width, height = info.width, info.height
@@ -306,10 +311,10 @@ def video_filters(profile: dict[str, Any], info: VideoInfo, zoom: float = 1.0) -
     return filters
 
 
-def audio_args(profile: dict[str, Any], sources: list[str] | None = None) -> tuple[list[str], int]:
+def audio_args(profile: dict[str, typing.Any], sources: list[str] | None = None) -> tuple[list[str], int]:
     """ffmpeg audio args, plus the total audio bitrate in kbps (needed to hit a target size). `sources` are filtergraph
-    outputs to use instead of the input's tracks, one per encoding (for slow-mo): those can't be copied, and their
-    gain is applied in the graph."""
+        outputs to use instead of the input's tracks, one per encoding (for slow-mo): those can't be copied, and their
+        gain is applied in the graph."""
     args: list[str] = []
     total_kbps = 0
     for index, encoding in enumerate(profile.get("AudioEncodings") or []):
@@ -341,12 +346,12 @@ def length_adjusted_target(target_mb: float, duration: float) -> float:
 
 def target_video_kbps(target_mb: float, duration: float, audio_kbps: int) -> int:
     """Same idea as VidCoder: the size budget (in MiB) minus audio, spread over the duration. The 6% margin covers the
-    container plus NVENC's usual overshoot, so most encodes hit the target in one pass."""
+        container plus NVENC's usual overshoot, so most encodes hit the target in one pass."""
     total_kbits = target_mb * MIB * 8 / 1000 * 0.94
     return max(100, int(total_kbits / duration - audio_kbps))
 
 
-def video_args(profile: dict[str, Any], video_kbps: int | None, gpu: int | None = None) -> list[str]:
+def video_args(profile: dict[str, typing.Any], video_kbps: int | None, gpu: int | None = None) -> list[str]:
     encoder = VIDEO_ENCODERS.get(profile.get("VideoEncoder", ""), "hevc_nvenc")
     args = ["-c:v", encoder]
     is_nvenc = encoder.endswith("_nvenc")
@@ -382,9 +387,9 @@ def video_args(profile: dict[str, Any], video_kbps: int | None, gpu: int | None 
     return args
 
 
-def encoding_tracks(profile: dict[str, Any], track_count: int) -> list[tuple[list[int], float]]:
+def encoding_tracks(profile: dict[str, typing.Any], track_count: int) -> list[tuple[list[int], float]]:
     """For each audio encoding the source has a track for: the source tracks it uses (every one, mixed, for an encoding of
-    the first track: see MIC_MIX) and its gain."""
+        the first track: see MIC_MIX) and its gain."""
     tracks = []
     for encoding in profile.get("AudioEncodings") or []:
         track = max(encoding.get("InputNumber", 0) - 1, 0)
@@ -400,7 +405,7 @@ def track_inputs(input_index: int, tracks: list[int]) -> str:
     return f"{labels}{MIC_MIX.format(count=len(tracks))}," if len(tracks) > 1 else labels
 
 
-def mixed_audio_graph(profile: dict[str, Any], track_count: int) -> tuple[str, list[str]] | None:
+def mixed_audio_graph(profile: dict[str, typing.Any], track_count: int) -> tuple[str, list[str]] | None:
     """Without slow-mo: a filtergraph mixing the mic in, plus its audio outputs, or None when there's nothing to mix."""
     tracks = encoding_tracks(profile, track_count)
     if all(len(sources) == 1 for sources, _ in tracks):
@@ -409,10 +414,10 @@ def mixed_audio_graph(profile: dict[str, Any], track_count: int) -> tuple[str, l
     return ";".join(graph), [f"[a{index}]" for index in range(len(tracks))]
 
 
-def slowmo_graph(profile: dict[str, Any], info: VideoInfo, slowmo: SlowMo, audio_rates: list[int]) -> tuple[str, list[str]]:
+def slowmo_graph(profile: dict[str, typing.Any], info: VideoInfo, slowmo: SlowMo, audio_rates: list[int]) -> tuple[str, list[str]]:
     """A filtergraph joining input 0 (the main range) & input 1 (the slow-mo range, slowed down), plus its audio
-    outputs, one per audio encoding. Slowed video repeats frames to keep the frame rate; slowed audio plays at a
-    lower sample rate, so it pitches down like slowed tape."""
+        outputs, one per audio encoding. Slowed video repeats frames to keep the frame rate; slowed audio plays at a
+        lower sample rate, so it pitches down like slowed tape."""
     filters, slow_filters = video_filters(profile, info), video_filters(profile, info, slowmo.zoom)
     if not any(f.startswith("fps=") for f in filters):
         filters.append(f"fps={info.fps:.6f}")
@@ -440,7 +445,7 @@ def build_command(
     gpu: int | None = None, slowmo: SlowMo | None = None, audio_rates: list[int] | None = None,
 ) -> list[str]:
     """`gpu` is the CUDA device index used for decoding & NVENC (None = the default GPU). With `slowmo`, that range is
-    appended slowed down (`audio_rates`: the source's, from probe_audio_rates)."""
+        appended slowed down (`audio_rates`: the source's, from probe_audio_rates)."""
     profile = preset.profile
     hwaccel = ["-hwaccel", "cuda", *(["-hwaccel_device", str(gpu)] if gpu is not None else [])]
     if slowmo:
@@ -475,9 +480,9 @@ def build_command(
 # Encoding
 
 
-def run_ffmpeg(command: list[str], duration: float, fps: float, progress: Callable[[float], None] | None) -> None:
+def run_ffmpeg(command: list[str], duration: float, fps: float, progress: typing.Callable[[float], None] | None) -> None:
     """Run ffmpeg, reporting progress (0-1) from its `-progress` output. Uses the encoded frame count, since `out_time`
-    only advances in whole-second steps (the MP4 muxer buffers), falling back to it if the frame rate is unknown."""
+        only advances in whole-second steps (the MP4 muxer buffers), falling back to it if the frame rate is unknown."""
     command = [*command[:-1], "-progress", "pipe:1", "-stats_period", "0.1", "-nostats", command[-1]]
     with tempfile.TemporaryFile() as stderr:
         process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=stderr, text=True, creationflags=NO_WINDOW)
@@ -497,11 +502,11 @@ def run_ffmpeg(command: list[str], duration: float, fps: float, progress: Callab
 
 def encode(
     source: pathlib.Path, dest: pathlib.Path, preset: Preset, start: float = 0.0, end: float | None = None,
-    progress: Callable[[float, int], None] | None = None, gpu: int | None = None, slowmo: SlowMo | None = None,
+    progress: typing.Callable[[float, int], None] | None = None, gpu: int | None = None, slowmo: SlowMo | None = None,
 ) -> pathlib.Path:
     """Encode `source[start:end]` (then `slowmo`'s range slowed down, if given) to `dest` with a VidCoder preset.
-    Target-size encodes that land at or over SIZE_LIMIT_MB are redone at a lower bitrate. Writes to a temp file first so a
-    half-written encode never looks finished. `progress` is called with (fraction of the current pass, pass number)."""
+        Target-size encodes that land at or over SIZE_LIMIT_MB are redone at a lower bitrate. Writes to a temp file first so a
+        half-written encode never looks finished. `progress` is called with (fraction of the current pass, pass number)."""
     info = probe(source)
     end = info.duration if end is None else min(end, info.duration)
     duration = end - start
@@ -573,7 +578,7 @@ def log_sizes(dest: pathlib.Path, preset: Preset, duration: float, attempts: lis
 
 def replace_with_retry(old: pathlib.Path, new: pathlib.Path, timeout: float = 15.0) -> None:
     """Windows won't move a file something has open, and a freshly written one often gets opened briefly (antivirus,
-    the search indexer, Explorer's thumbnails), so keep trying for a bit."""
+        the search indexer, Explorer's thumbnails), so keep trying for a bit."""
     deadline = time.monotonic() + timeout
     while True:
         try:

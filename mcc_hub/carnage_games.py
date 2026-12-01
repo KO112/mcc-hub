@@ -19,11 +19,12 @@ import pydantic
 
 # Internal
 from . import carnage_report_tracker as tracker
-from .carnage_report_model import GameMetadata, MultiplayerCarnageReport, Player
+from . import carnage_report_model as model
 
 logger = logging.getLogger("carnage_games")
 
 SAVED_AFTER_GAME = datetime.timedelta(seconds=60)  # A clip saved this long after a game ended still shows its end
+
 # A longer break between games starts a new session. Games in a row are usually 1-5 min apart (up to ~25 between some),
 # while separate sessions are hours or days apart, so this allows for a short break without joining separate nights
 SESSION_BREAK = datetime.timedelta(minutes=60)
@@ -38,15 +39,15 @@ class LoadedGame(pydantic.BaseModel):
 
     path: pathlib.Path
     ended_at: datetime.datetime
-    report: MultiplayerCarnageReport
-    meta: GameMetadata
+    report: model.MultiplayerCarnageReport
+    meta: model.GameMetadata
 
     @property
     def game_id(self) -> str:
         return self.report.game_unique_id.value
 
     @property
-    def players(self) -> list[Player]:
+    def players(self) -> list[model.Player]:
         return self.report.players_block.items
 
     @property
@@ -68,7 +69,7 @@ def load_games() -> list[LoadedGame]:
     games = {}
     with _cache_lock:
         for path in tracker.REPORTS_DIR.glob("*.xml"):
-            sidecar = GameMetadata.sidecar_path(path)
+            sidecar = model.GameMetadata.sidecar_path(path)
             try:
                 mtimes = (path.stat().st_mtime, sidecar.stat().st_mtime if sidecar.exists() else 0.0)
                 cached = _cache.get(path)
@@ -76,10 +77,10 @@ def load_games() -> list[LoadedGame]:
                     game = cached[2]
                 else:
                     game = LoadedGame(
-                        path=path,
-                        ended_at=tracker.game_ended_at(path),
-                        report=MultiplayerCarnageReport.from_path(path),
-                        meta=GameMetadata.for_report(path),
+                        path = path,
+                        ended_at = tracker.game_ended_at(path),
+                        report = model.MultiplayerCarnageReport.from_path(path),
+                        meta = model.GameMetadata.for_report(path),
                     )
                     _cache[path] = (*mtimes, game)
             except Exception:
@@ -99,7 +100,7 @@ def load_games() -> list[LoadedGame]:
 
 def session_starts(games: list[LoadedGame]) -> dict[str, datetime.datetime]:
     """When the session each game (by game ID) was played in started, i.e. its first game started. A session runs until
-    there's a break of over `SESSION_BREAK` between one game ending and the next starting."""
+        there's a break of over `SESSION_BREAK` between one game ending and the next starting."""
     result: dict[str, datetime.datetime] = {}
     session_start = session_end = None
     for game in sorted(games, key=lambda game: game.started_at):
@@ -120,7 +121,7 @@ def clip_saved_at(clip: pathlib.Path) -> datetime.datetime:
 
 def game_at(games: list[LoadedGame], saved_at: datetime.datetime) -> LoadedGame | None:
     """The game a clip saved at `saved_at` was recorded in: the one being played then (the shortest, if reports
-    overlap), or failing that the one that had just ended."""
+        overlap), or failing that the one that had just ended."""
     playing = [game for game in games if game.started_at <= saved_at <= game.ended_at]
     if playing:
         return min(playing, key=lambda game: game.ended_at - game.started_at)

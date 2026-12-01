@@ -11,7 +11,8 @@ It serves http://localhost:11200 (`/stats`, `/pairings`, `/games`, `/players/<ga
 ## Layout
 
 - `mcc_hub/`: the app's Python package (relative imports; run as `python -m mcc_hub`).
-  - `__init__.py`: the shared paths (`ROOT_DIR`, `STATIC_DIR`, `DATA_DIR`).
+  - `__init__.py`: the package docstring.
+  - `paths.py`: the shared paths (`ROOT_DIR`, `STATIC_DIR`, `DATA_DIR`).
   - `__main__.py`: starts the app.
   - `app.py`: the clip API and the media routes. It starts the background threads (clip watcher, encoder, carnage report tracker).
   - `carnage_report_routes.py`: the carnage report pages and API (Player Stats, Pairings, Games, single games and players).
@@ -73,5 +74,6 @@ It uses the shared venv one level up (`../.venv`, not `MCC/.venv`). It starts at
 ## Conventions
 
 - UI labels use Title Case. Sentences and tooltips use sentence case.
+- Python imports name modules, never what's in them: `import typing` then `typing.Literal`, `from . import paths` then `paths.DATA_DIR`. `from __future__ import annotations` is the only `from x import Name`.
 - Any script or test that runs ffmpeg or VMAF calls `clip_encoder.limit_cpu()` first. It uses 14 of 16 cores at below normal priority.
 - Check layout changes at window widths of 1280, 1707 and 2560 px.

@@ -15,35 +15,36 @@ import logging.handlers
 import pathlib
 import subprocess
 import sys
+import typing
 import winreg
-from typing import Any, Literal
 
 # External
 import fastapi
+import fastapi.responses
+import fastapi.staticfiles
 import pydantic
 import uvicorn
-from fastapi.responses import FileResponse, RedirectResponse
-from fastapi.staticfiles import StaticFiles
 
 # Internal
-from . import DATA_DIR, STATIC_DIR
 from . import carnage_games
 from . import carnage_report_routes
 from . import carnage_report_tracker as tracker
 from . import clip_compare
 from . import clip_encoder as encoder
 from . import clip_library as clips
+from . import paths
 
 logger = logging.getLogger("mcc_hub")
 
 HOST = "localhost"
 PORT = 11200
-LOG_DIR = DATA_DIR / "logs"
-INDEX_HTML = STATIC_DIR / "clip_editor.html"
-COMPARE_HTML = STATIC_DIR / "clip_compare.html"
+LOG_DIR = paths.DATA_DIR / "logs"
+INDEX_HTML = paths.STATIC_DIR / "clip_editor.html"
+COMPARE_HTML = paths.STATIC_DIR / "clip_compare.html"
+
 # Maps guessed from the video for clips no carnage report names one for, keyed by when the clip was saved (its file's
 # modified time, which renames keep): {"2026-09-29T22:09:48": {"clip": "In-the-Crack-01", "map": "Guardian"}}
-MAP_GUESSES_JSON = DATA_DIR / "clip_map_guesses.json"
+MAP_GUESSES_JSON = paths.DATA_DIR / "clip_map_guesses.json"
 
 library = clips.ClipLibrary()
 comparer = clip_compare.Comparer()
@@ -65,11 +66,11 @@ class PresetInfo(pydantic.BaseModel):
 
 class OutputFile(pydantic.BaseModel):
     file_name: str
-    kind: Literal["auto", "edit"]
+    kind: typing.Literal["auto", "edit"]
     size_mb: float
     modified: datetime.datetime
-    range: tuple[float, float] | None  # An edit's start & end in the original, in seconds
-    slowmo: encoder.SlowMo | None  # The range an edit replays in slow motion at its end, if any
+    range: tuple[float, float] | None      # An edit's start & end in the original, in seconds
+    slowmo: encoder.SlowMo | None          # The range an edit replays in slow motion at its end, if any
     info: encoder.VideoInfo | None = None  # Only for the opened clip (ClipDetail)
 
 
@@ -83,7 +84,7 @@ class ClipGame(pydantic.BaseModel):
     ended_at: datetime.datetime
     duration_seconds: int
     offset_seconds: float  # When the clip was saved, from the start of the game (past the end if saved after the game)
-    url: str  # The game's carnage report page
+    url: str               # The game's carnage report page
 
 
 class ClipSummary(pydantic.BaseModel):
@@ -141,16 +142,16 @@ class CompareClip(pydantic.BaseModel):
 
 
 def preset_info(preset: encoder.Preset) -> PresetInfo:
-    profile: dict[str, Any] = preset.profile
+    profile: dict[str, typing.Any] = preset.profile
     crop = (profile.get("Cropping") or {}) if profile.get("CroppingType") == "Custom" else {}
     return PresetInfo(
-        name=preset.name,
-        quality_label=preset.quality_label,
-        video_encoder=profile.get("VideoEncoder", ""),
-        sizing_mode=profile.get("SizingMode", "Automatic"),
-        width=profile.get("Width") or 0,
-        height=profile.get("Height") or 0,
-        crop={side: int(crop.get(side, 0)) for side in ("Top", "Bottom", "Left", "Right")},
+        name = preset.name,
+        quality_label = preset.quality_label,
+        video_encoder = profile.get("VideoEncoder", ""),
+        sizing_mode = profile.get("SizingMode", "Automatic"),
+        width = profile.get("Width") or 0,
+        height = profile.get("Height") or 0,
+        crop = {side: int(crop.get(side, 0)) for side in ("Top", "Bottom", "Left", "Right")},
     )
 
 
@@ -169,15 +170,15 @@ def clip_game(saved_at: datetime.datetime, games: list[carnage_games.LoadedGame]
     if not (game := carnage_games.game_at(games, saved_at)):
         return None
     return ClipGame(
-        game_id=game.game_id,
-        game_type=game.report.game_type_name.value,
-        map_name=game.meta.map_name,
-        map_variant=game.meta.map_variant,
-        started_at=game.started_at,
-        ended_at=game.ended_at,
-        duration_seconds=game.duration_seconds,
-        offset_seconds=(saved_at - game.started_at).total_seconds(),
-        url=f"/games/{game.game_id}",
+        game_id = game.game_id,
+        game_type = game.report.game_type_name.value,
+        map_name = game.meta.map_name,
+        map_variant = game.meta.map_variant,
+        started_at = game.started_at,
+        ended_at = game.ended_at,
+        duration_seconds = game.duration_seconds,
+        offset_seconds = (saved_at - game.started_at).total_seconds(),
+        url = f"/games/{game.game_id}",
     )
 
 
@@ -195,22 +196,22 @@ def load_map_guesses() -> dict[str, str]:
 def clip_summary(
     path: pathlib.Path, outputs: dict[str, list[pathlib.Path]], active: dict[str, clips.Job], games: list[carnage_games.LoadedGame],
     map_guesses: dict[str, str],
-) -> dict[str, Any]:
+) -> dict[str, typing.Any]:
     stat = path.stat()
     key = path.stem.lower()
     modified = datetime.datetime.fromtimestamp(stat.st_mtime)
     game = clip_game(modified, games)
     return dict(
-        stem=path.stem,
-        file_name=path.name,
-        modified=modified,
-        size_mb=stat.st_size / encoder.MIB,
-        unnamed=clips.is_unnamed(path.stem),
-        outputs=sorted((output_file(output) for output in outputs.get(key, [])), key=lambda o: o.modified, reverse=True),
-        job=active.get(key),
-        failed_auto=library.state.failed_auto.get(path.name),
-        game=game,
-        map_guess=None if game and game.map_name else map_guesses.get(modified.isoformat(timespec="seconds")),
+        stem = path.stem,
+        file_name = path.name,
+        modified = modified,
+        size_mb = stat.st_size / encoder.MIB,
+        unnamed = clips.is_unnamed(path.stem),
+        outputs = sorted((output_file(output) for output in outputs.get(key, [])), key=lambda o: o.modified, reverse=True),
+        job = active.get(key),
+        failed_auto = library.state.failed_auto.get(path.name),
+        game = game,
+        map_guess = None if game and game.map_name else map_guesses.get(modified.isoformat(timespec="seconds")),
     )
 
 
@@ -221,13 +222,13 @@ def original_or_404(stem: str) -> pathlib.Path:
         raise fastapi.HTTPException(status_code=404, detail="Clip not found") from None
 
 
-def media_file(folder: Literal["clips", "edited"], file_name: str) -> FileResponse:
+def media_file(folder: typing.Literal["clips", "edited"], file_name: str) -> fastapi.responses.FileResponse:
     """An original ("clips") or an encode ("edited", in whichever folder its kind lives)."""
     directory = clips.CLIPS_DIR if folder == "clips" else clips.output_path(file_name).parent
     path = (directory / file_name).resolve()
     if path.parent != directory.resolve() or not path.is_file():
         raise fastapi.HTTPException(status_code=404, detail="File not found")
-    return FileResponse(path, media_type="video/mp4" if path.suffix.lower() == ".mp4" else None)
+    return fastapi.responses.FileResponse(path, media_type="video/mp4" if path.suffix.lower() == ".mp4" else None)
 
 
 ####################################################################################################
@@ -245,10 +246,10 @@ async def lifespan(app: fastapi.FastAPI):
     stop_tracker.set()
 
 
-class NoCacheStaticFiles(StaticFiles):
+class NoCacheStaticFiles(fastapi.staticfiles.StaticFiles):
     """The pages' CSS & JS, revalidated on every load (like the pages), so edits show up after a reload."""
 
-    def file_response(self, *args: Any, **kwargs: Any):
+    def file_response(self, *args: typing.Any, **kwargs: typing.Any):
         response = super().file_response(*args, **kwargs)
         response.headers["Cache-Control"] = "no-cache"
         return response
@@ -256,25 +257,25 @@ class NoCacheStaticFiles(StaticFiles):
 
 app = fastapi.FastAPI(title="MCC Hub", lifespan=lifespan)
 app.include_router(carnage_report_routes.router)
-app.mount("/static", NoCacheStaticFiles(directory=STATIC_DIR), name="static")
+app.mount("/static", NoCacheStaticFiles(directory=paths.STATIC_DIR), name="static")
 
 
 @app.get("/", include_in_schema=False)
-def index() -> RedirectResponse:
+def index() -> fastapi.responses.RedirectResponse:
     """Player Stats (whose page also forwards old "/#<clip>" & "/#/<report>" links, as the hash isn't sent here)."""
-    return RedirectResponse("/stats")
+    return fastapi.responses.RedirectResponse("/stats")
 
 
 @app.get("/editor", include_in_schema=False)
 @app.get("/viewer", include_in_schema=False)
-def clip_editor_page() -> FileResponse:
+def clip_editor_page() -> fastapi.responses.FileResponse:
     """The clip editor, in the mode its path names."""
-    return FileResponse(INDEX_HTML, headers={"Cache-Control": "no-cache"})
+    return fastapi.responses.FileResponse(INDEX_HTML, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/compare", include_in_schema=False)
-def compare_page() -> FileResponse:
-    return FileResponse(COMPARE_HTML, headers={"Cache-Control": "no-cache"})
+def compare_page() -> fastapi.responses.FileResponse:
+    return fastapi.responses.FileResponse(COMPARE_HTML, headers={"Cache-Control": "no-cache"})
 
 
 @app.get("/api/presets")
@@ -306,9 +307,9 @@ def get_clip(stem: str) -> ClipDetail:
 
 
 @app.get("/api/clips/{stem}/thumb", include_in_schema=False)
-def get_thumbnail(stem: str) -> FileResponse:
+def get_thumbnail(stem: str) -> fastapi.responses.FileResponse:
     original_or_404(stem)
-    return FileResponse(clips.thumbnail(stem), headers={"Cache-Control": "max-age=86400"})
+    return fastapi.responses.FileResponse(clips.thumbnail(stem), headers={"Cache-Control": "max-age=86400"})
 
 
 @app.post("/api/clips/{stem}/generate")
@@ -380,7 +381,7 @@ def cancel_job(job_id: int) -> clips.Job:
 
 
 @app.post("/api/files/{folder}/{file_name}/reveal")
-def reveal_file(folder: Literal["clips", "edited"], file_name: str) -> None:
+def reveal_file(folder: typing.Literal["clips", "edited"], file_name: str) -> None:
     """Open Explorer with the file selected."""
     path = media_file(folder, file_name).path
     # Explorer parses its own command line: the path must be quoted after "/select," (a list argument would quote the
@@ -397,14 +398,14 @@ def chrome_path() -> str:
 
 
 @app.post("/api/files/{folder}/{file_name}/chrome")
-def open_in_chrome(folder: Literal["clips", "edited"], file_name: str) -> None:
+def open_in_chrome(folder: typing.Literal["clips", "edited"], file_name: str) -> None:
     """Open the file's file:/// URL in a new Chrome tab (a page can't link to file:/// itself, Chrome blocks that)."""
     path = media_file(folder, file_name).path
     subprocess.Popen([chrome_path(), path.as_uri()])
 
 
 @app.post("/api/files/{folder}/{file_name}/copy")
-def copy_file(folder: Literal["clips", "edited"], file_name: str) -> None:
+def copy_file(folder: typing.Literal["clips", "edited"], file_name: str) -> None:
     """Put the file on the clipboard, ready to paste into Discord etc."""
     path = media_file(folder, file_name).path
     literal = str(path).replace("'", "''")
@@ -453,20 +454,20 @@ def recycle_compare_encode(stem: str, variant: str) -> None:
 
 
 @app.get("/media/compare/{file_name}", include_in_schema=False)
-def get_compare_video(file_name: str) -> FileResponse:
+def get_compare_video(file_name: str) -> fastapi.responses.FileResponse:
     if not (path := clip_compare.media_path(file_name)):
         raise fastapi.HTTPException(status_code=404, detail="File not found")
-    return FileResponse(path, media_type="video/mp4")
+    return fastapi.responses.FileResponse(path, media_type="video/mp4")
 
 
 @app.get("/media/clips/{file_name}", include_in_schema=False)
-def get_original_video(file_name: str) -> FileResponse:
+def get_original_video(file_name: str) -> fastapi.responses.FileResponse:
     """The original, or for one with the mic on its own track, a copy with it mixed in (the browser only plays the first)."""
-    return FileResponse(clips.playback_file(media_file("clips", file_name).path), media_type="video/mp4")
+    return fastapi.responses.FileResponse(clips.playback_file(media_file("clips", file_name).path), media_type="video/mp4")
 
 
 @app.get("/media/edited/{file_name}", include_in_schema=False)
-def get_edited_video(file_name: str) -> FileResponse:
+def get_edited_video(file_name: str) -> fastapi.responses.FileResponse:
     return media_file("edited", file_name)
 
 

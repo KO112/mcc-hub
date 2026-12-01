@@ -29,7 +29,7 @@ import queue
 import re
 import threading
 import time
-from typing import Literal
+import typing
 
 # External
 import pydantic
@@ -52,6 +52,7 @@ POLL_INTERVAL = 5.0
 STABLE_SECONDS = 10.0  # A new clip must be this old (and not growing) before it's encoded
 RENAME_TIMEOUT = 15.0  # Keep retrying a rename this long while e.g. the browser still has the file open
 JOB_HISTORY = 200
+
 # One encode worker per entry, each pinned to a CUDA device. Only the RTX 4090 (0) can encode AV1: three at once on its
 # two NVENC engines was ~17% faster than two, a fourth only ~6% more (2026-10-31). The RTX 3080 Ti (1) can add a
 # worker of its own if the presets ever go back to HEVC
@@ -72,7 +73,7 @@ INVALID_NAME_CHARS_RE = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 # Naming
 
 
-def output_owner(stem: str) -> tuple[str, Literal["auto", "edit"]] | None:
+def output_owner(stem: str) -> tuple[str, typing.Literal["auto", "edit"]] | None:
     """For an encode's file stem, the stem of the original it came from & what kind of encode it is."""
     if stem.endswith(AUTO_TAIL):
         return stem[: -len(AUTO_TAIL)], "auto"
@@ -229,7 +230,7 @@ def thumbnail(stem: str) -> pathlib.Path:
 
 def playback_file(source: pathlib.Path) -> pathlib.Path:
     """What the browser should play for an original: the original itself, or for one with the mic on its own track, a
-    cached copy with it mixed in (the browser only plays the first audio track)."""
+        cached copy with it mixed in (the browser only plays the first audio track)."""
     if (info := probe(source)).audio_tracks < 2:
         return source
     mixed = MIXED_DIR / f"{source.stem}.mp4"
@@ -244,8 +245,8 @@ def playback_file(source: pathlib.Path) -> pathlib.Path:
 
 def forget_mixed(stem: str) -> None:
     """Drop a clip's mixed copy (remade on demand). One in use (being played, as when renaming the clip in the editor)
-    stays until prune_mixed gets it, harmlessly: it's remade if another clip takes the name, since it's stamped with this
-    clip's mtime."""
+        stays until prune_mixed gets it, harmlessly: it's remade if another clip takes the name, since it's stamped with this
+        clip's mtime."""
     for path in MIXED_DIR.glob(f"{glob_escape(stem)}.mp4"):
         with contextlib.suppress(OSError):
             path.unlink()
@@ -274,12 +275,12 @@ ASPECT_TOLERANCE = 0.02
 
 def suggest_preset(clip: pathlib.Path, info: encoder.VideoInfo) -> str:
     """Pick a preset from the clip's shape (also used for the automatic encodes):
-    - Below 1:1 (e.g. 1200x1920): the 32:9 game view squished horizontally -> "MCC - Unsquish"
-    - 1920x1080: the 32:9 view squished to half width -> "MCC - Unsquish (16:9)"
-    - 1902x990: the 32:9 view squished to 1902 wide (2026-11-01) -> "MCC - Normalize" (crops the middle half, scales
-      it up to 2560x1440)
-    - Other 16:9 (e.g. 2560x1440): a true 16:9 view, nothing to crop -> "MCC - No Crop"
-    - Anything else (normally 5120x1440): crop the middle 16:9 -> "MCC"
+        - Below 1:1 (e.g. 1200x1920): the 32:9 game view squished horizontally -> "MCC - Unsquish"
+        - 1920x1080: the 32:9 view squished to half width -> "MCC - Unsquish (16:9)"
+        - 1902x990: the 32:9 view squished to 1902 wide (2026-11-01) -> "MCC - Normalize" (crops the middle half, scales
+          it up to 2560x1440)
+        - Other 16:9 (e.g. 2560x1440): a true 16:9 view, nothing to crop -> "MCC - No Crop"
+        - Anything else (normally 5120x1440): crop the middle 16:9 -> "MCC"
     """
     aspect = info.width / info.height
     if aspect < 1:
@@ -305,7 +306,7 @@ def suggest_preset(clip: pathlib.Path, info: encoder.VideoInfo) -> str:
 
 class State(pydantic.BaseModel):
     failed_auto: dict[str, str] = {}  # Original file name -> error
-    recycled_auto: set[str] = set()  # Original file names
+    recycled_auto: set[str] = set()   # Original file names
 
 
 def load_state() -> State:
@@ -320,7 +321,7 @@ def load_state() -> State:
 
 def save_state(state: State) -> None:
     """Never raises (it's called from the workers' error handling): a failure is logged, & the state is still kept in
-    memory, so it's saved with the next change."""
+        memory, so it's saved with the next change."""
     try:
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         STATE_FILE.write_text(state.model_dump_json(indent=2), encoding="utf-8")
@@ -334,16 +335,16 @@ def save_state(state: State) -> None:
 
 class Job(pydantic.BaseModel):
     id: int
-    kind: Literal["auto", "edit", "rename"]
+    kind: typing.Literal["auto", "edit", "rename"]
     clip: str  # Original's stem (updated if the clip is renamed while the job is queued)
     preset: str | None = None
     start: float | None = None
     end: float | None = None
     slowmo: encoder.SlowMo | None = None
     new_name: str | None = None
-    status: Literal["queued", "running", "done", "failed", "skipped", "cancelled"] = "queued"
+    status: typing.Literal["queued", "running", "done", "failed", "skipped", "cancelled"] = "queued"
     progress: float = 0.0  # Of the current pass
-    attempt: int = 1  # Encoding pass (target-size encodes that come out too big are redone at a lower bitrate)
+    attempt: int = 1       # Encoding pass (target-size encodes that come out too big are redone at a lower bitrate)
     gpu: int | None = None
     output: str | None = None
     error: str | None = None
@@ -358,8 +359,8 @@ class ClipLibrary:
         self._ids = itertools.count(1)
         self._queue: queue.PriorityQueue[tuple[int, float, int]] = queue.PriorityQueue()
         self._lock = threading.RLock()
-        self._rename_lock = threading.Lock()  # Picking a free name & moving the files must not interleave
-        self._busy: set[str] = set()  # Lower-cased stems of clips with a running job
+        self._rename_lock = threading.Lock()               # Picking a free name & moving the files must not interleave
+        self._busy: set[str] = set()                       # Lower-cased stems of clips with a running job
         self._deferred: list[tuple[int, float, int]] = []  # Queue entries waiting for their clip to be free
 
     # Queueing
@@ -679,6 +680,7 @@ class _FileOperation(ctypes.Structure):
 
 
 FO_DELETE = 3
+
 # Silent & undoable, but still warn (rather than silently delete for good) if a file is too big for the Recycle Bin
 RECYCLE_FLAGS = 0x0004 | 0x0010 | 0x0040 | 0x0400 | 0x4000  # SILENT | NOCONFIRMATION | ALLOWUNDO | NOERRORUI | WANTNUKEWARNING
 

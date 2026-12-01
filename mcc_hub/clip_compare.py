@@ -18,7 +18,7 @@ import re
 import subprocess
 import threading
 import time
-from typing import Literal
+import typing
 
 # Third-party
 import pydantic
@@ -52,12 +52,12 @@ VARIANTS = {variant.key: variant for variant in (
 
 class CompareEncode(pydantic.BaseModel):
     variant: str
-    status: Literal["missing", "queued", "encoding", "done", "failed"]
+    status: typing.Literal["missing", "queued", "encoding", "done", "failed"]
     file_name: str | None = None  # Under /media/compare/
     size_mb: float | None = None
     vmaf: float | None = None
     scoring: bool = False  # Done, & its VMAF is being measured
-    progress: float = 0  # 0-1 while encoding
+    progress: float = 0    # 0-1 while encoding
     error: str | None = None
 
 
