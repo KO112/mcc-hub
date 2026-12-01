@@ -2,6 +2,6 @@
 __pycache__/
 .ipynb_checkpoints/
 
-# Everything the app reads & writes (the reports, logs, map guesses...), backed up to Google Drive
+# Everything the app reads & writes (the reports, logs, map guesses, etc.)
 data/
 *.log
