@@ -4,7 +4,7 @@ Each original gets a copy with the same name & modified time in `CLIPS_DIR/Compr
 the originals are left alone. Files already in `Compressed` are skipped, so this is a queue that can be stopped and
 re-run: `--limit 3` encodes the next 3 and stops.
 
-    python recompress_originals.py [--limit N] [--jobs N]
+    python scripts/recompress_originals.py [--limit N] [--jobs N]
 """
 
 import argparse
@@ -13,7 +13,11 @@ import logging
 import os
 import pathlib
 import subprocess
+import sys
 import time
+
+APP_DIR = pathlib.Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(APP_DIR))  # The app's modules
 
 import clip_encoder as encoder
 import clip_library as clips
@@ -79,7 +83,7 @@ def main() -> None:
     encoder.limit_cpu()
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(message)s", datefmt="%H:%M:%S",
-        handlers=[logging.StreamHandler(), logging.FileHandler(pathlib.Path(__file__).with_suffix(".log"), encoding="utf-8")],
+        handlers=[logging.StreamHandler(), logging.FileHandler(APP_DIR / "data" / "logs" / "recompress_originals.log", encoding="utf-8")],
     )
 
     OUT_DIR.mkdir(exist_ok=True)

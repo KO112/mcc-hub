@@ -22,7 +22,7 @@ from fastapi.responses import FileResponse
 import carnage_games
 import clip_library as clips
 from carnage_games import LoadedGame, load_games
-from carnage_report_helpers import Player
+from carnage_report_model import Player
 
 logger = logging.getLogger("carnage_reports")
 

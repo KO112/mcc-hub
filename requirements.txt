@@ -1,5 +1,6 @@
 fastapi
 uvicorn
-pandas
 pydantic
 pydantic-xml
+psutil
+pandas  # Only for the notebook (scripts/Carnage-Report.ipynb)

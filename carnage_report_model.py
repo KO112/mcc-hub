@@ -1,4 +1,9 @@
-"""..."""
+"""Models for MCC's Halo 3 multiplayer carnage reports (`mpcarnagereport*.xml`), parsed with pydantic-xml, plus the map
+& start time recovered from each game's theater film (`GameMetadata`, a JSON sidecar next to each archived report).
+
+pandas is only needed for the DataFrame helpers (used by `scripts/Carnage-Report.ipynb`), so it's imported there rather
+than slowing down the app's start.
+"""
 
 # Delay annotations evaluation to avoid circular imports & allow forward references
 from __future__ import annotations
@@ -6,11 +11,14 @@ from __future__ import annotations
 # Standard
 import datetime
 import pathlib
+from typing import TYPE_CHECKING
 
 # External
-import pandas as pd
 import pydantic
 from pydantic_xml import BaseXmlModel, attr, element
+
+if TYPE_CHECKING:
+    import pandas as pd
 
 
 ####################################################################################################
@@ -122,7 +130,8 @@ class Player(BaseXmlModel, tag="Player"):
 
     @property
     def series(self) -> pd.Series:
-        """..."""
+        """The player's stats (without the custom stats & medals blocks), one per field."""
+        import pandas as pd
         return pd.Series(self.model_dump(exclude = {"custom_stats_block", "medals_count_block"}))
 
 
@@ -130,7 +139,8 @@ class PlayersBlock(BaseXmlModel, tag="Players"):
     items: list[Player] = element(tag="Player", default_factory=list)
 
     def dataframe(self) -> pd.DataFrame:
-        """..."""
+        """Every player's `series`, one row each, indexed by gamertag."""
+        import pandas as pd
         return pd.DataFrame([player.series for player in self.items]).set_index("gamertag")
 
 
@@ -153,7 +163,7 @@ class MultiplayerCarnageReport(BaseXmlModel, tag="MultiplayerCarnageReport"):
     _file_datetime: datetime.datetime | None = pydantic.PrivateAttr(default=None)
 
     @classmethod
-    def from_path(cls, path: Path) -> "MultiplayerCarnageReport":
+    def from_path(cls, path: pathlib.Path) -> MultiplayerCarnageReport:
         report = cls.from_xml(path.read_text(encoding="utf-8"))
         report._file_datetime = datetime.datetime.fromtimestamp(path.stat().st_mtime)
         return report

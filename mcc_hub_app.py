@@ -40,12 +40,13 @@ logger = logging.getLogger("mcc_hub")
 HOST = "localhost"
 PORT = 11200
 APP_DIR = pathlib.Path(__file__).resolve().parent
-LOG_DIR = APP_DIR / "logs"
+DATA_DIR = APP_DIR / "data"  # Everything the app reads & writes besides the clips (see CLAUDE.md)
+LOG_DIR = DATA_DIR / "logs"
 INDEX_HTML = APP_DIR / "static" / "clip_editor.html"
 COMPARE_HTML = APP_DIR / "static" / "clip_compare.html"
 # Maps guessed from the video for clips no carnage report names one for, keyed by when the clip was saved (its file's
 # modified time, which renames keep): {"2026-09-29T22:09:48": {"clip": "In-the-Crack-01", "map": "Guardian"}}
-MAP_GUESSES_JSON = APP_DIR / "clip_map_guesses.json"
+MAP_GUESSES_JSON = DATA_DIR / "clip_map_guesses.json"
 
 library = clips.ClipLibrary()
 comparer = clip_compare.Comparer()

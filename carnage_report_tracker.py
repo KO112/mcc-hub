@@ -1,10 +1,10 @@
 """Watch MCC's temp folder & archive every new carnage report (plus map info from its theater film).
 
 MCC overwrites a single `mpcarnagereport*.xml` file (whose name changes between game builds) after
-every game. Each new report is copied into `./Carnage-Reports` as `<original-name>_<game-end-stamp>.xml`,
+every game. Each new report is copied into `./data/Carnage-Reports` as `<original-name>_<game-end-stamp>.xml`,
 de-duplicated by `GameUniqueId`. If a matching theater film is found, a `.json` sidecar with the map
-name/variant & game start time is written next to it. Reports moved into `./Carnage-Reports/Old` (by hand) are left
-out of the stats, but still count as archived, so they aren't copied back while MCC still has them.
+name/variant & game start time is written next to it. Reports moved into `./data/Carnage-Reports/Archive` (by hand) are
+left out of the stats, but still count as seen, so they aren't copied back while MCC still has them.
 
 Can be run standalone (`python carnage_report_tracker.py`), but is normally started as a background
 thread by `mcc_hub_app.py`.
@@ -21,13 +21,13 @@ import time
 import xml.etree.ElementTree as ET
 
 # Internal
-from carnage_report_helpers import GameMetadata
+from carnage_report_model import GameMetadata
 
 logger = logging.getLogger("carnage_tracker")
 
 WATCH_DIR = pathlib.Path.home() / "AppData/LocalLow/MCC/Temporary"
-ARCHIVE_DIR = pathlib.Path(__file__).resolve().parent / "Carnage-Reports"
-OLD_DIR = ARCHIVE_DIR / "Old"  # Archived reports left out of the stats
+REPORTS_DIR = pathlib.Path(__file__).resolve().parent / "data" / "Carnage-Reports"
+ARCHIVE_DIR = REPORTS_DIR / "Archive"  # Reports left out of the stats (moved here by hand)
 REPORT_GLOB = "mpcarnagereport*.xml"
 FILM_GLOB = "UserContent/*/Movie/*.mov"
 
@@ -84,7 +84,7 @@ FILM_DESC_RE = re.compile(rb"([ -~]+), [A-Za-z]+ ([A-Za-z]+ \d{1,2}, \d{4} \d{2}
 def archive_name(src: pathlib.Path, ended_at: datetime.datetime) -> pathlib.Path:
     """`mpcarnagereport1_3528_0_0 (2).xml` -> `mpcarnagereport1_3528_0_0_2026-10-27_12-34-56.xml`"""
     stem = re.sub(r"\s*\(\d+\)$", "", src.stem).replace(" ", "_")
-    return ARCHIVE_DIR / f"{stem}_{ended_at.strftime(STAMP_FORMAT)}{src.suffix.lower() or '.xml'}"
+    return REPORTS_DIR / f"{stem}_{ended_at.strftime(STAMP_FORMAT)}{src.suffix.lower() or '.xml'}"
 
 
 def game_ended_at(report_path: pathlib.Path) -> datetime.datetime:
@@ -102,7 +102,7 @@ def read_game_id(path: pathlib.Path) -> str | None:
 
 def archived_game_ids() -> set[str]:
     ids = set()
-    for path in [*ARCHIVE_DIR.glob("*.xml"), *OLD_DIR.glob("*.xml")]:
+    for path in [*REPORTS_DIR.glob("*.xml"), *ARCHIVE_DIR.glob("*.xml")]:
         try:
             if game_id := read_game_id(path):
                 ids.add(game_id)
@@ -259,9 +259,9 @@ class CarnageReportTracker:
 
     def run(self, stop_event: threading.Event | None = None) -> None:
         stop_event = stop_event or threading.Event()
-        ARCHIVE_DIR.mkdir(parents=True, exist_ok=True)
+        REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         self.known_ids = archived_game_ids()
-        logger.info("Watching %s -> %s (%d games archived)", WATCH_DIR, ARCHIVE_DIR, len(self.known_ids))
+        logger.info("Watching %s -> %s (%d games archived)", WATCH_DIR, REPORTS_DIR, len(self.known_ids))
 
         while not stop_event.is_set():
             try:

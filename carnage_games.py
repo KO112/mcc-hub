@@ -19,7 +19,7 @@ import pydantic
 
 # Internal
 import carnage_report_tracker as tracker
-from carnage_report_helpers import GameMetadata, MultiplayerCarnageReport, Player
+from carnage_report_model import GameMetadata, MultiplayerCarnageReport, Player
 
 logger = logging.getLogger("carnage_games")
 
@@ -67,7 +67,7 @@ def load_games() -> list[LoadedGame]:
     """All archived games, newest first."""
     games = {}
     with _cache_lock:
-        for path in tracker.ARCHIVE_DIR.glob("*.xml"):
+        for path in tracker.REPORTS_DIR.glob("*.xml"):
             sidecar = GameMetadata.sidecar_path(path)
             try:
                 mtimes = (path.stat().st_mtime, sidecar.stat().st_mtime if sidecar.exists() else 0.0)
