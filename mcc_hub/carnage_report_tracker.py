@@ -98,11 +98,13 @@ def game_ended_at(report_path: pathlib.Path) -> datetime.datetime:
 
 
 def read_game_id(path: pathlib.Path) -> str | None:
+    """A report's GameUniqueId, read straight from the XML (faster than parsing it)."""
     match = GAME_ID_RE.search(path.read_bytes())
     return match[1].decode() if match else None
 
 
 def archived_game_ids() -> set[str]:
+    """The IDs of every game already archived, including the ones moved into ARCHIVE_DIR."""
     ids = set()
     for path in [*REPORTS_DIR.glob("*.xml"), *ARCHIVE_DIR.glob("*.xml")]:
         try:
@@ -118,6 +120,7 @@ def archived_game_ids() -> set[str]:
 
 
 def map_display_name(code: str) -> str:
+    """A Halo 3 map's name from its scenario code, which may be cut to 7 characters (see HALO3_MAPS)."""
     for scenario, name in HALO3_MAPS.items():
         if scenario[:len(code)] == code and (len(code) >= 7 or scenario == code):
             return name
@@ -152,6 +155,8 @@ def parse_film(film_path: pathlib.Path, game_type: str | None) -> model.GameMeta
 
 
 def find_film_metadata(report_path: pathlib.Path, ended_at: datetime.datetime) -> model.GameMetadata | None:
+    """Map & start time info for a report, from the theater film saved closest to when its game ended (within FILM_MATCH_WINDOW) that
+        matches its game type."""
     match = GAME_TYPE_RE.search(report_path.read_bytes())
     game_type = match[1].decode() if match else None
     end_ts = ended_at.timestamp()
@@ -179,6 +184,7 @@ def find_film_metadata(report_path: pathlib.Path, ended_at: datetime.datetime) -
 
 
 def wait_until_stable(path: pathlib.Path, stable_seconds: float = STABLE_SECONDS, timeout: float = 30.0) -> bool:
+    """Whether the file stops changing for `stable_seconds` within `timeout` (False if it disappears)."""
     start = time.time()
     last_sig = None
     stable_since = None
@@ -204,7 +210,9 @@ def wait_until_stable(path: pathlib.Path, stable_seconds: float = STABLE_SECONDS
 
 
 class CarnageReportTracker:
+    """Polls MCC's temp folder, archiving each new report, then its film's map info once that's written."""
     def __init__(self):
+        """Starts with nothing seen; `run` loads the archived game IDs."""
         self.seen: dict[pathlib.Path, tuple[float, int]] = {}
         self.known_ids: set[str] = set()
         # Archived reports still waiting for their theater film: path -> give-up time
@@ -228,6 +236,7 @@ class CarnageReportTracker:
         return dest
 
     def resolve_pending_films(self) -> None:
+        """Look for the films of recently archived reports, giving up on each after FILM_MATCH_WINDOW."""
         for dest, give_up_at in list(self.pending_films.items()):
             try:
                 meta = find_film_metadata(dest, game_ended_at(dest))
@@ -245,6 +254,7 @@ class CarnageReportTracker:
                 del self.pending_films[dest]
 
     def poll_once(self) -> None:
+        """Archive any report that changed since the last poll (once it's fully written), then look for pending films."""
         for report in WATCH_DIR.glob(REPORT_GLOB):
             try:
                 stat = report.stat()
@@ -264,6 +274,7 @@ class CarnageReportTracker:
         self.resolve_pending_films()
 
     def run(self, stop_event: threading.Event | None = None) -> None:
+        """Poll every POLL_INTERVAL seconds until `stop_event` is set (or forever without one)."""
         stop_event = stop_event or threading.Event()
         REPORTS_DIR.mkdir(parents=True, exist_ok=True)
         self.known_ids = archived_game_ids()

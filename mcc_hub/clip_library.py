@@ -124,6 +124,7 @@ def preset_suffix(preset: encoder.Preset) -> str:
 
 
 def edit_stem(clip: str, preset: encoder.Preset, start: float, end: float, slowmo: encoder.SlowMo | None = None) -> str:
+    """The file stem for an edit, in VidCoder's `{source}-{quality}-{range}` style, plus its slow-mo & preset if any."""
     stem = f"{clip}-{preset.quality_label}-{format_time(start)}-{format_time(end)}"
     if slowmo:
         stem += f"-slow-{format_time(slowmo.start)}-{format_time(slowmo.end)}-{slowmo.speed:g}x"
@@ -133,11 +134,13 @@ def edit_stem(clip: str, preset: encoder.Preset, start: float, end: float, slowm
 
 
 def clean_name(name: str) -> str:
+    """A clip name with whitespace made hyphens and characters Windows doesn't allow removed."""
     name = INVALID_NAME_CHARS_RE.sub("", re.sub(r"\s+", "-", name.strip()))
     return name.strip(".-")
 
 
 def is_unnamed(stem: str) -> bool:
+    """Whether a clip still has NVIDIA's default name (e.g. "... 2026.09.29 - 22.09.48.123.DVR")."""
     return bool(UNNAMED_RE.search(stem))
 
 
@@ -155,6 +158,7 @@ def list_originals() -> list[pathlib.Path]:
 
 
 def find_original(stem: str) -> pathlib.Path:
+    """The original clip named `stem` (ignoring case), or FileNotFoundError."""
     for path in CLIPS_DIR.iterdir():
         if path.stem.lower() == stem.lower() and path.suffix.lower() in VIDEO_SUFFIXES and path.is_file():
             return path
@@ -208,6 +212,7 @@ _mixed_lock = threading.Lock()
 
 
 def probe(path: pathlib.Path) -> encoder.VideoInfo:
+    """ffprobe's details of a file, cached until the file changes."""
     mtime = path.stat().st_mtime
     with _probe_lock:
         if (cached := _probe_cache.get(path)) and cached[0] == mtime:
@@ -219,6 +224,7 @@ def probe(path: pathlib.Path) -> encoder.VideoInfo:
 
 
 def thumbnail(stem: str) -> pathlib.Path:
+    """A clip's thumbnail, made from near its end when it's missing or older than the clip."""
     source = find_original(stem)
     thumb = THUMB_DIR / f"{source.stem}.jpg"
     if not thumb.exists() or thumb.stat().st_mtime < source.stat().st_mtime:
@@ -305,11 +311,13 @@ def suggest_preset(clip: pathlib.Path, info: encoder.VideoInfo) -> str:
 
 
 class State(pydantic.BaseModel):
+    """What the watcher must remember across restarts: automatic encodes that failed or were recycled, so it doesn't redo them."""
     failed_auto: dict[str, str] = {}  # Original file name -> error
     recycled_auto: set[str] = set()   # Original file names
 
 
 def load_state() -> State:
+    """The saved State, or a fresh one if there's none (or it can't be read)."""
     try:
         return State.model_validate_json(STATE_FILE.read_text(encoding="utf-8"))
     except FileNotFoundError:
@@ -334,6 +342,7 @@ def save_state(state: State) -> None:
 
 
 class Job(pydantic.BaseModel):
+    """A queued, running or finished job: an automatic encode, a manual edit, or a rename."""
     id: int
     kind: typing.Literal["auto", "edit", "rename"]
     clip: str  # Original's stem (updated if the clip is renamed while the job is queued)
@@ -353,7 +362,9 @@ class Job(pydantic.BaseModel):
 
 
 class ClipLibrary:
+    """The job queue and its workers (one per ENCODER_SLOTS entry), plus the watcher that queues automatic encodes."""
     def __init__(self) -> None:
+        """Starts with no jobs; the State is loaded from STATE_FILE."""
         self.jobs: dict[int, Job] = {}
         self.state = load_state()
         self._ids = itertools.count(1)
@@ -366,6 +377,7 @@ class ClipLibrary:
     # Queueing
 
     def _submit(self, job: Job, priority: int, order: float) -> Job:
+        """Queue a job (lower `priority` first, then lower `order`), dropping the oldest finished jobs past JOB_HISTORY."""
         with self._lock:
             self.jobs[job.id] = job
             finished = [j for j in self.jobs.values() if j.status not in ("queued", "running")]
@@ -382,6 +394,7 @@ class ClipLibrary:
     def submit_edit(
         self, clip: str, preset: str, start: float, end: float, new_name: str | None, slowmo: encoder.SlowMo | None = None,
     ) -> Job:
+        """Queue a manual edit, ahead of the automatic encodes. Unknown presets & empty ranges raise right away."""
         encoder.get_preset(preset)  # Fail fast on unknown presets
         find_original(clip)
         if end - start <= 0.05:
@@ -394,11 +407,13 @@ class ClipLibrary:
         return self._submit(job, priority=0, order=job.id)
 
     def submit_rename(self, clip: str, new_name: str) -> Job:
+        """Queue a rename of a clip & its encodes (as a job, so it waits for the clip's running job)."""
         find_original(clip)
         job = Job(id=next(self._ids), kind="rename", clip=clip, new_name=new_name)
         return self._submit(job, priority=0, order=job.id)
 
     def cancel(self, job_id: int) -> Job:
+        """Cancel a job, if it hasn't started yet."""
         with self._lock:
             job = self.jobs[job_id]
             if job.status == "queued":
@@ -441,6 +456,7 @@ class ClipLibrary:
             return self._rename(clip, name)
 
     def _rename(self, clip: str, name: str) -> str:
+        """Rename a clip with its encodes & thumbnail, updating its jobs and its State entries. Returns the new stem."""
         source = find_original(clip)
         new_stem = self.resolve_name(source.stem, name)
         if new_stem == source.stem:
@@ -486,6 +502,7 @@ class ClipLibrary:
             self._busy.add(key)  # Workers hold off on anything queued for it meanwhile
 
     def _release(self, key: str) -> None:
+        """Free a held clip, requeueing the jobs that were waiting for it."""
         with self._lock:
             self._busy.discard(key)
             for deferred in self._deferred:
@@ -546,6 +563,7 @@ class ClipLibrary:
     # Worker
 
     def run_worker(self, stop_event: threading.Event, gpu: int | None = None) -> None:
+        """Run queued jobs on `gpu` until `stop_event` is set, holding back ones whose clip already has a job running."""
         logger.info("Encode worker started on GPU %s", gpu)
         while not stop_event.is_set():
             try:
@@ -586,7 +604,9 @@ class ClipLibrary:
                 self._deferred.clear()
 
     def _run(self, job: Job) -> None:
+        """Do one job: a rename, or an encode (renaming the clip first if the job gives a name)."""
         def on_progress(fraction: float, attempt: int) -> None:
+            """Show the encode's progress on the job."""
             job.progress, job.attempt = fraction, attempt
 
         if job.kind == "rename":
@@ -619,6 +639,7 @@ class ClipLibrary:
     # Watcher
 
     def run_watcher(self, stop_event: threading.Event) -> None:
+        """Check for new clips every POLL_INTERVAL seconds until `stop_event` is set."""
         logger.info("Watching %s", CLIPS_DIR)
         sizes: dict[pathlib.Path, int] = {}
         while not stop_event.is_set():
@@ -629,6 +650,8 @@ class ClipLibrary:
             stop_event.wait(POLL_INTERVAL)
 
     def _scan(self, sizes: dict[pathlib.Path, int]) -> None:
+        """Queue an automatic encode of each clip that has none (nor a failed or recycled one) once it's fully written. `sizes` holds
+            the sizes seen last poll."""
         move_stray_encodes()
         outputs = outputs_by_original()
         active = self.active_jobs_by_clip()
@@ -645,6 +668,7 @@ class ClipLibrary:
             self.submit_auto(clip)
 
     def retry_auto(self, clip: str) -> Job:
+        """Queue a clip's automatic encode again, clearing any record of it failing or being recycled."""
         source = find_original(clip)
         with self._lock:
             if self.state.failed_auto.pop(source.name, None) or source.name in self.state.recycled_auto:
@@ -654,6 +678,7 @@ class ClipLibrary:
 
 
 def glob_escape(text: str) -> str:
+    """`text` with glob wildcards escaped, to match file names literally."""
     return re.sub(r"([\[\]*?])", r"[\1]", text)
 
 

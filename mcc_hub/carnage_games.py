@@ -35,6 +35,7 @@ SESSION_BREAK = datetime.timedelta(minutes=60)
 
 
 class LoadedGame(pydantic.BaseModel):
+    """An archived carnage report, parsed, with its game's end time & the map info from its theater film."""
     model_config = pydantic.ConfigDict(arbitrary_types_allowed=True)
 
     path: pathlib.Path
@@ -44,14 +45,17 @@ class LoadedGame(pydantic.BaseModel):
 
     @property
     def game_id(self) -> str:
+        """The game's unique ID, from its report."""
         return self.report.game_unique_id.value
 
     @property
     def players(self) -> list[model.Player]:
+        """Everyone in the game, in report order."""
         return self.report.players_block.items
 
     @property
     def duration_seconds(self) -> int:
+        """How long the game lasted: the most time any player played."""
         return max((player.seconds_played for player in self.players), default=0)
 
     @property
@@ -116,6 +120,7 @@ def session_starts(games: list[LoadedGame]) -> dict[str, datetime.datetime]:
 
 
 def clip_saved_at(clip: pathlib.Path) -> datetime.datetime:
+    """When a clip was saved: its file's modified time, which renames keep."""
     return datetime.datetime.fromtimestamp(clip.stat().st_mtime)
 
 

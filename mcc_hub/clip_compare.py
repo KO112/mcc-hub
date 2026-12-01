@@ -36,6 +36,7 @@ VMAF_SUBSAMPLE = 5  # Score every 5th frame: ~5x faster, and within ~0.1 of scor
 
 
 class Variant(pydantic.BaseModel):
+    """A test encode setting: its key (in the file name), its label & note on the page, and its ffmpeg args."""
     key: str
     label: str
     args: list[str]
@@ -50,6 +51,7 @@ VARIANTS = {variant.key: variant for variant in (
 
 
 class CompareEncode(pydantic.BaseModel):
+    """The state of one test encode of a clip, as the Compare page shows it."""
     variant: str
     status: typing.Literal["missing", "queued", "encoding", "done", "failed"]
     file_name: str | None = None  # Under /media/compare/
@@ -67,6 +69,7 @@ class Score(pydantic.BaseModel):
 
 
 def encode_path(original: pathlib.Path, variant: str) -> pathlib.Path:
+    """Where a clip's test encode with `variant` goes."""
     return COMPARE_DIR / f"{original.stem}.{variant}.mp4"
 
 
@@ -94,15 +97,18 @@ class Comparer:
     """Queues & runs the test encodes, and reports each clip's."""
 
     def __init__(self) -> None:
+        """Starts with nothing queued; `start` runs the worker."""
         self.lock = threading.Lock()
         self.queue: queue.Queue[tuple[str, str]] = queue.Queue()
         self.active: dict[tuple[str, str], CompareEncode] = {}  # Queued or running, keyed by (lower-cased stem, variant)
         self.failed: dict[tuple[str, str], str] = {}
 
     def start(self, stop_event: threading.Event) -> None:
+        """Run the worker in a daemon thread until `stop_event` is set."""
         threading.Thread(target=self.run_worker, args=(stop_event,), name="compare-worker", daemon=True).start()
 
     def encodes(self, original: pathlib.Path) -> list[CompareEncode]:
+        """Every variant's test encode of `original`: queued, running, done or failed, or missing."""
         found = []
         for key, variant in VARIANTS.items():
             with self.lock:
@@ -133,6 +139,7 @@ class Comparer:
         return done
 
     def add(self, original: pathlib.Path, variant: str) -> None:
+        """Queue a test encode, unless it's already queued or done (one without a score is only scored)."""
         key = (original.stem.lower(), variant)
         with self.lock:
             if key in self.active or encode_path(original, variant).with_suffix(".json").is_file():
@@ -142,11 +149,13 @@ class Comparer:
         self.queue.put((original.stem, variant))
 
     def recycle(self, original: pathlib.Path, variant: str) -> None:
+        """Move a test encode to the Recycle Bin, and delete its score."""
         path = encode_path(original, variant)
         clips.recycle(path)
         path.with_suffix(".json").unlink(missing_ok=True)
 
     def run_worker(self, stop_event: threading.Event) -> None:
+        """Encode & score queued test encodes one at a time until `stop_event` is set, keeping each failure's error."""
         while not stop_event.is_set():
             try:
                 stem, variant = self.queue.get(timeout=1)
@@ -163,6 +172,7 @@ class Comparer:
                     self.active.pop(key, None)
 
     def encode(self, original: pathlib.Path, variant: Variant, status: CompareEncode) -> None:
+        """Make one test encode (into a `.partial` file first), then score it. An existing one is only scored."""
         dest = encode_path(original, variant.key)
         partial = dest.with_name(f"{original.stem}.{variant.key}.partial.mp4")
         COMPARE_DIR.mkdir(parents=True, exist_ok=True)
@@ -192,6 +202,7 @@ class Comparer:
 
     def score(self, path: pathlib.Path, original: pathlib.Path, variant: Variant, status: CompareEncode,
               encode_seconds: float | None) -> None:
+        """Measure an encode's VMAF against the original and save it, with how long the encode took."""
         status.status = "done"  # Watchable already: the page shows it, with "Measuring VMAF…"
         score = vmaf(path, original)
         result = Score(vmaf=score, encode_seconds=round(encode_seconds) if encode_seconds else None)

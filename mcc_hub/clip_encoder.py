@@ -93,10 +93,12 @@ class VidCoderModel(pydantic.BaseModel):
     @pydantic.model_validator(mode="before")
     @classmethod
     def drop_nulls(cls, data: typing.Any) -> typing.Any:
+        """Leave out null values, so the field defaults apply instead."""
         return {key: value for key, value in data.items() if value is not None} if isinstance(data, dict) else data
 
 
 class Cropping(VidCoderModel):
+    """Source pixels to remove from each side."""
     top: int = 0
     bottom: int = 0
     left: int = 0
@@ -104,6 +106,7 @@ class Cropping(VidCoderModel):
 
 
 class AudioEncoding(VidCoderModel):
+    """One audio track a preset outputs."""
     input_number: int = 0  # 1-based source track (0 = the first)
     encoder: str = "av_aac"
     bitrate: int = 0       # kbps (0 = the encoder's default)
@@ -118,6 +121,7 @@ class AudioEncoding(VidCoderModel):
 
 
 class VidCoderProfile(VidCoderModel):
+    """A preset's encoding settings (VidCoder's EncodingProfile)."""
     video_encoder: str = ""
     video_encode_rate_type: str = ""  # "TargetSize", "AverageBitrate", or anything else for constant quality
     target_size: float = 0            # MiB
@@ -137,6 +141,7 @@ class VidCoderProfile(VidCoderModel):
 
     @property
     def ffmpeg_encoder(self) -> str:
+        """ffmpeg's name for the video encoder (HEVC NVENC for any VidCoder doesn't map)."""
         return VIDEO_ENCODERS.get(self.video_encoder, "hevc_nvenc")
 
     @property
@@ -146,6 +151,7 @@ class VidCoderProfile(VidCoderModel):
 
 
 class Preset(VidCoderModel):
+    """A VidCoder preset, as stored in its database."""
     name: str
     is_built_in: bool = False
     is_queue: bool = False
@@ -153,6 +159,7 @@ class Preset(VidCoderModel):
 
     @property
     def target_size_mb(self) -> float | None:
+        """The size to aim for in MiB, for a target-size preset."""
         if self.profile.video_encode_rate_type == "TargetSize":
             return self.profile.target_size or None
         return None
@@ -169,6 +176,7 @@ class Preset(VidCoderModel):
 
     @property
     def extension(self) -> str:
+        """The output file's extension, from the preset's container."""
         return ".mkv" if self.profile.container_name == "av_mkv" else ".mp4"
 
 
@@ -189,6 +197,7 @@ def load_presets() -> list[Preset]:
 
 
 def get_preset(name: str) -> Preset:
+    """The user-made VidCoder preset called `name` (raises KeyError if there isn't one)."""
     for preset in load_presets():
         if preset.name == name:
             return preset
@@ -200,6 +209,7 @@ def get_preset(name: str) -> Preset:
 
 
 class VideoInfo(pydantic.BaseModel):
+    """What ffprobe says about a video file."""
     duration: float
     width: int
     height: int
@@ -233,20 +243,24 @@ class ProbeStream(pydantic.BaseModel):
 
     @property
     def fps(self) -> float:
+        """The average frame rate, from ffprobe's fraction (e.g. "60000/1001"), or 0 if unknown."""
         num, _, den = self.avg_frame_rate.partition("/")
         return float(num) / float(den or 1) if float(den or 1) else 0.0
 
 
 class ProbeFormat(pydantic.BaseModel):
+    """The container's details in ffprobe's output."""
     duration: float | None = None
 
 
 class ProbeResult(pydantic.BaseModel):
+    """ffprobe's JSON output."""
     streams: list[ProbeStream] = []
     format: ProbeFormat = pydantic.Field(default_factory=ProbeFormat)
 
 
 def run_ffprobe(path: pathlib.Path, *args: str) -> ProbeResult:
+    """Run ffprobe on `path` with `args` (which entries to show), and parse its JSON output."""
     result = subprocess.run(
         [FFPROBE, "-v", "error", *args, "-of", "json", str(path)], capture_output=True, text=True, check=True, creationflags=NO_WINDOW,
     )
@@ -291,6 +305,7 @@ def make_mixed_copy(source: pathlib.Path, dest: pathlib.Path, audio_tracks: int)
 
 
 def make_thumbnail(source: pathlib.Path, dest: pathlib.Path, at_seconds: float, width: int = 480) -> None:
+    """Save the frame at `at_seconds` as a JPEG, scaled to `width`."""
     dest.parent.mkdir(parents=True, exist_ok=True)
     subprocess.run(
         [FFMPEG, "-v", "error", "-y", "-ss", f"{at_seconds:.3f}", "-i", str(source),
@@ -357,6 +372,7 @@ def gpu_for(preset: Preset, gpu: int | None) -> int | None:
 
 
 def even(value: float) -> int:
+    """`value` rounded to the nearest even number, at least 2 (4:2:0 video needs even sizes)."""
     return max(2, int(round(value / 2)) * 2)
 
 
@@ -440,6 +456,7 @@ def target_video_kbps(target_mb: float, duration: float, audio_kbps: int) -> int
 
 
 def video_args(profile: VidCoderProfile, video_kbps: int | None, gpu: int | None = None) -> list[str]:
+    """ffmpeg's video encoder args for the profile: a target bitrate (`video_kbps`) or else the preset's quality."""
     encoder = profile.ffmpeg_encoder
     args = ["-c:v", encoder]
     is_nvenc = encoder.endswith("_nvenc")
@@ -668,6 +685,7 @@ class SizeLogEntry(pydantic.BaseModel):
 
 
 def log_sizes(dest: pathlib.Path, preset: Preset, duration: float, attempts: list[SizeAttempt]) -> None:
+    """Append a target-size encode's passes to SIZE_LOG."""
     entry = SizeLogEntry(
         time = time.strftime("%Y-%m-%dT%H:%M:%S"),
         file = dest.name,

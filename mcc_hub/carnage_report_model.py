@@ -19,60 +19,74 @@ import pydantic_xml
 
 
 class GameEnum(pydantic_xml.BaseXmlModel, tag="GameEnum"):
+    """Which MCC game the report is from, in MCC's own numbering."""
     value: int = pydantic_xml.attr(name="mGameEnum")
 
 
 class IsMatchmakingFlag(pydantic_xml.BaseXmlModel, tag="IsMatchmaking"):
+    """Whether the game was matchmaking rather than custom."""
     value: bool = pydantic_xml.attr(name="IsMatchmaking")
 
 
 class HasNetworkMembersInPartyFlag(pydantic_xml.BaseXmlModel, tag="mHasNetworkMembersInParty"):
+    """Whether anyone in the party joined over the network (rather than all playing on one machine)."""
     value: bool = pydantic_xml.attr(name="mHasNetworkMembersInParty")
 
 
 class PartySizeValue(pydantic_xml.BaseXmlModel, tag="mPartySize"):
+    """How many players were in the party."""
     value: int = pydantic_xml.attr(name="mPartySize")
 
 
 class LastMatchIncompleteFlag(pydantic_xml.BaseXmlModel, tag="mLastMatchIncomplete"):
+    """Whether MCC marked the match as incomplete."""
     value: bool = pydantic_xml.attr(name="mLastMatchIncomplete")
 
 
 class IsTeamsEnabledFlag(pydantic_xml.BaseXmlModel, tag="IsTeamsEnabled"):
+    """Whether it was a team game."""
     value: bool = pydantic_xml.attr(name="IsTeamsEnabled")
 
 
 class HopperIdValue(pydantic_xml.BaseXmlModel, tag="HopperId"):
+    """The matchmaking playlist's ID."""
     value: int = pydantic_xml.attr(name="HopperId")
 
 
 class HopperNameValue(pydantic_xml.BaseXmlModel, tag="HopperName"):
+    """The matchmaking playlist's name."""
     value: str = pydantic_xml.attr(name="HopperName")
 
 
 class GameTypeNameValue(pydantic_xml.BaseXmlModel, tag="GameTypeName"):
+    """The game type's name, e.g. "Slayer"."""
     value: str = pydantic_xml.attr(name="GameTypeName")
 
 
 class GameUniqueIdValue(pydantic_xml.BaseXmlModel, tag="GameUniqueId"):
+    """The game's unique ID, which tells repeated reports of the same game apart from new ones."""
     value: str = pydantic_xml.attr(name="GameUniqueId")
 
 
 class CustomStat(pydantic_xml.BaseXmlModel, tag="CustomStat"):
+    """One of the game type's own stats for a player, e.g. flag captures."""
     stat_name: str = pydantic_xml.attr(name="mStatName")
     value_for_display: str = pydantic_xml.attr(name="mValueForDisplay")
 
 
 class CustomStatsBlock(pydantic_xml.BaseXmlModel, tag="CustomStats"):
+    """A player's custom stats."""
     items: list[CustomStat] = pydantic_xml.element(tag="CustomStat", default_factory=list)
 
 
 class Medal(pydantic_xml.BaseXmlModel, tag="Medal"):
+    """How many times a player earned one medal."""
     medal_id: int = pydantic_xml.attr(name="mId")
     count: int = pydantic_xml.attr(name="mCount")
 
 
 class MedalsCountBlock(pydantic_xml.BaseXmlModel, tag="MedalsCount"):
+    """A player's medals."""
     items: list[Medal] = pydantic_xml.element(tag="Medal", default_factory=list)
 
 
@@ -81,6 +95,7 @@ class MedalsCountBlock(pydantic_xml.BaseXmlModel, tag="MedalsCount"):
 
 
 class Player(pydantic_xml.BaseXmlModel, tag="Player"):
+    """One player's line in the report: who they are, their team & standing, and their stats."""
     xbox_user_id: str = pydantic_xml.attr(name="mXboxUserId")
     is_guest: bool = pydantic_xml.attr(name="isGuest")
     game_mode: int = pydantic_xml.attr(name="mGameMode")
@@ -123,6 +138,7 @@ class Player(pydantic_xml.BaseXmlModel, tag="Player"):
 
 
 class PlayersBlock(pydantic_xml.BaseXmlModel, tag="Players"):
+    """Everyone in the game."""
     items: list[Player] = pydantic_xml.element(tag="Player", default_factory=list)
 
 
@@ -131,6 +147,7 @@ class PlayersBlock(pydantic_xml.BaseXmlModel, tag="Players"):
 
 
 class MultiplayerCarnageReport(pydantic_xml.BaseXmlModel, tag="MultiplayerCarnageReport"):
+    """A whole carnage report: the game's settings, then every player."""
     game_enum: GameEnum = pydantic_xml.element(tag="GameEnum")
     is_matchmaking: IsMatchmakingFlag = pydantic_xml.element(tag="IsMatchmaking")
     has_network_members_in_party: HasNetworkMembersInPartyFlag = pydantic_xml.element(tag="mHasNetworkMembersInParty")
@@ -145,6 +162,7 @@ class MultiplayerCarnageReport(pydantic_xml.BaseXmlModel, tag="MultiplayerCarnag
 
     @classmethod
     def from_path(cls, path: pathlib.Path) -> MultiplayerCarnageReport:
+        """Parse the report at `path`."""
         return cls.from_xml(path.read_text(encoding="utf-8"))
 
 
@@ -154,6 +172,7 @@ class MultiplayerCarnageReport(pydantic_xml.BaseXmlModel, tag="MultiplayerCarnag
 
 
 class GameMetadata(pydantic.BaseModel):
+    """What a report doesn't say, read from the game's theater film: the map & when the game started."""
     map_name: str | None = None
     map_code: str | None = None
     map_variant: str | None = None
@@ -163,14 +182,17 @@ class GameMetadata(pydantic.BaseModel):
 
     @staticmethod
     def sidecar_path(report_path: pathlib.Path) -> pathlib.Path:
+        """Where a report's metadata is saved: a `.json` next to it."""
         return report_path.with_suffix(".json")
 
     @classmethod
     def for_report(cls, report_path: pathlib.Path) -> "GameMetadata":
+        """A report's saved metadata, or an empty one if its film was never found."""
         path = cls.sidecar_path(report_path)
         if path.exists():
             return cls.model_validate_json(path.read_text(encoding="utf-8"))
         return cls()
 
     def save_for_report(self, report_path: pathlib.Path) -> None:
+        """Save this as the report's metadata."""
         self.sidecar_path(report_path).write_text(self.model_dump_json(indent=2), encoding="utf-8")

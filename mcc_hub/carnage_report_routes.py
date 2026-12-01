@@ -70,6 +70,7 @@ def field_label(field: str) -> str:
 
 
 class Column(pydantic.BaseModel):
+    """A column of a stats table: its row key, its title, and how the page formats it."""
     key: str
     label: str
     kind: typing.Literal["text", "int", "float", "pct"]
@@ -79,11 +80,13 @@ class Column(pydantic.BaseModel):
 
 
 class StatsTable(pydantic.BaseModel):
+    """A table for the page to render: its columns, then one row per player (or pair, or game line)."""
     columns: list[Column]
     rows: list[dict[str, str | int | float | None]]
 
 
 class TeamScore(pydantic.BaseModel):
+    """A team's total score in a game."""
     team_id: int
     name: str
     score: int
@@ -103,6 +106,7 @@ class PlayerLine(pydantic.BaseModel):
 
 
 class GameSummary(pydantic.BaseModel):
+    """A game in the Games list: when & where it was played, how long it lasted, and who won."""
     game_id: str
     file_name: str
     ended_at: datetime.datetime
@@ -125,6 +129,7 @@ class GameSummary(pydantic.BaseModel):
 
 
 class GameClip(pydantic.BaseModel):
+    """A clip saved during (or just after) a game."""
     stem: str
     unnamed: bool
     saved_at: datetime.datetime
@@ -132,6 +137,7 @@ class GameClip(pydantic.BaseModel):
 
 
 class GameDetail(GameSummary):
+    """A single game's page: its summary, every player's stats, and its clips."""
     film_description: str | None
     stats: StatsTable
     clips: list[GameClip]
@@ -141,6 +147,7 @@ WindowMode = typing.Literal["games", "sessions", "days", "weeks"]
 
 
 class StatsResponse(pydantic.BaseModel):
+    """The Player Stats or Pairings table, for the games the filters keep."""
     mode: WindowMode
     n: int
     game_count: int
@@ -189,10 +196,12 @@ def filter_games(
 
 
 def team_name(team_id: int) -> str:
+    """A team's name from its ID (e.g. 0 -> "Red"), or "Team <id>" past the known ones."""
     return TEAM_NAMES[team_id] if 0 <= team_id < len(TEAM_NAMES) else f"Team {team_id}"
 
 
 def team_scores(game: carnage_games.LoadedGame) -> list[TeamScore]:
+    """Each team's total score, highest first, or none if it wasn't a team game."""
     if not game.report.is_teams_enabled.value:
         return []
     scores: dict[int, TeamScore] = {}
@@ -210,6 +219,7 @@ def team_scores(game: carnage_games.LoadedGame) -> list[TeamScore]:
 
 
 def game_summary(game: carnage_games.LoadedGame, cls: type[GameSummary] = GameSummary, **extra) -> GameSummary:
+    """A game's summary, as `cls` (e.g. GameDetail, with its extra fields given as `extra`)."""
     report = game.report
     by_standing = sorted(game.players, key=lambda player: (player.standing, -player.score))
     return cls(
@@ -241,6 +251,7 @@ def game_summary(game: carnage_games.LoadedGame, cls: type[GameSummary] = GameSu
 
 
 def kd_ratio(kills: int, deaths: int) -> float:
+    """Kills per death, or just the kills when there were no deaths."""
     return kills / deaths if deaths else float(kills)
 
 
@@ -297,6 +308,7 @@ def result_stats(shares: list[float]) -> dict[str, int | float]:
 
 
 def result_columns(group: str) -> list[Column]:
+    """The games, wins, ties & win rate columns, under `group`."""
     return [
         Column(key="games", label="Games", kind="int", group=group),
         Column(key="wins", label="Wins", kind="int", group=group),
@@ -310,6 +322,7 @@ RESULT_FIELDS = {"score", "standing"}  # Shown in the Player Stats table's "Resu
 
 
 def kill_columns(prefix: str = "", group: str | None = None) -> list[Column]:
+    """The K/D, K-D, (K+A)/D & K+A-D columns, with `prefix` on their keys."""
     labels = {"kd_ratio": "K/D", "kd_spread": "K-D", "kad_ratio": "(K+A)/D", "kad_spread": "K+A-D"}
     return [Column(key=prefix + key, label=label, kind="float", group=group, mono=True) for key, label in labels.items()]
 
@@ -426,9 +439,11 @@ def pairings_table(games: list[carnage_games.LoadedGame], mode: str, n: int, gam
 
 
 def game_table(game: carnage_games.LoadedGame) -> StatsTable:
+    """Every player's stats in one game."""
     players = game.players
 
     def gamertag_at(index: int) -> str | None:
+        """The gamertag of the player at `index` in the report, if there is one."""
         return players[index].gamertag if 0 <= index < len(players) else None
 
     rows = []
@@ -496,6 +511,7 @@ def get_stats(
     min_minutes: float = fastapi.Query(0, ge=0),
     min_players: int = fastapi.Query(0, ge=0),
 ) -> StatsResponse:
+    """Each player's averages, over the games in the window the filters pick."""
     games = filter_games(carnage_games.load_games(), [], min_minutes, min_players)  # The game types apply after picking the sessions
     table = averages_table(games, mode, n, game_type)
     game_count = sum(of_game_types(game, game_type) for game in games)
@@ -510,6 +526,7 @@ def get_pairings(
     min_minutes: float = fastapi.Query(0, ge=0),
     min_players: int = fastapi.Query(0, ge=0),
 ) -> StatsResponse:
+    """Each pair of players' stats in the games they played together, over the window the filters pick."""
     games = filter_games(carnage_games.load_games(), [], min_minutes, min_players)  # The game types apply after picking the sessions
     table = pairings_table(games, mode, n, game_type)
     game_count = sum(of_game_types(game, game_type) for game in games)
@@ -518,6 +535,7 @@ def get_pairings(
 
 @router.get("/api/game-types")
 def get_game_types() -> list[str]:
+    """Every game type in the archive, for the filter."""
     return sorted({game.report.game_type_name.value for game in carnage_games.load_games()}, key=str.lower)
 
 
@@ -541,6 +559,7 @@ def get_games(
 
 @router.get("/api/games/{game_id}")
 def get_game(game_id: str) -> GameDetail:
+    """One game in detail, for its page."""
     games = carnage_games.load_games()
     for game in games:
         if game.game_id == game_id:
