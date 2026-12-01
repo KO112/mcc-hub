@@ -23,7 +23,7 @@ It serves http://localhost:11200 (`/stats`, `/pairings`, `/games`, `/players/<ga
   - `clip_compare.py`: test encodes and VMAF for the Compare page.
 - `static/`: one HTML page per area (`carnage_reports.html`, `clip_editor.html`, `clip_compare.html`). Plain JS, no build step.
 - `data/`: everything the app reads and writes, apart from the clips and their cache.
-  - `Carnage-Reports/`: the archived reports and their `.json` sidecars. Its `Archive/` subfolder holds reports left out of the stats; they still count as seen.
+  - `carnage-reports/`: the archived reports and their `.json` sidecars. Its `archive/` subfolder holds reports left out of the stats; they still count as seen.
   - `logs/`: `mcc_hub.log`, which rotates.
   - `clip_map_guesses.json`: maps guessed by eye for clips no report names.
   - `encode_sizes.jsonl`: every target-size encode attempt.
@@ -41,7 +41,7 @@ Outside this folder:
 - **MCC's reports:** `~/AppData/LocalLow/MCC/Temporary`.
 - **VidCoder presets:** rows in `%APPDATA%/VidCoder/VidCoder.sqlite`, not files. Close VidCoder and back the DB up before editing it.
 
-`data/Carnage-Reports`, `data/logs` and `data/encode_sizes.jsonl` (which every encode appends to) aren't in Git. The reports are backed up to Google Drive.
+`data/carnage-reports`, `data/logs` and `data/encode_sizes.jsonl` (which every encode appends to) aren't in Git. The reports are backed up to Google Drive.
 
 
 
