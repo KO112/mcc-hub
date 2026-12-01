@@ -6,4 +6,5 @@ __pycache__/
 data/Carnage-Reports/
 data/clip_cache/
 data/logs/
+data/encode_sizes.jsonl
 *.log
