@@ -5,3 +5,6 @@ __pycache__/
 # Everything the app reads & writes (the reports, logs, map guesses, etc.)
 data/
 *.log
+
+# The setup script's virtual environment
+.venv/
