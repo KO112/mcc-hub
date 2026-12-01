@@ -23,6 +23,7 @@ import fastapi
 import pydantic
 import uvicorn
 from fastapi.responses import FileResponse, RedirectResponse
+from fastapi.staticfiles import StaticFiles
 
 # Internal
 from . import DATA_DIR, STATIC_DIR
@@ -244,8 +245,18 @@ async def lifespan(app: fastapi.FastAPI):
     stop_tracker.set()
 
 
+class NoCacheStaticFiles(StaticFiles):
+    """The pages' CSS & JS, revalidated on every load (like the pages), so edits show up after a reload."""
+
+    def file_response(self, *args: Any, **kwargs: Any):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 app = fastapi.FastAPI(title="MCC Hub", lifespan=lifespan)
 app.include_router(carnage_report_routes.router)
+app.mount("/static", NoCacheStaticFiles(directory=STATIC_DIR), name="static")
 
 
 @app.get("/", include_in_schema=False)

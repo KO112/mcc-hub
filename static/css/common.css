@@ -1,0 +1,31 @@
+/* Shared by every page (loaded before the page's own CSS): the theme colors, the text, & the header with its tabs */
+:root {
+  --bg: #f4f5f7; --panel: #ffffff; --text: #1d232b; --muted: #677281; --border: #dde1e6;
+  --accent: #2f7d4f; --accent-soft: #e3f1e8; --row-hover: #f0f3f6; --head: #eef1f4;
+  --warn: #b7791f; --warn-soft: #fbf0dc; --danger: #c8423b; --danger-soft: #f8e1df; --scroll: #c3c9d1;
+  color-scheme: light; scrollbar-color: var(--scroll) transparent;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #12161b; --panel: #1a2027; --text: #e3e8ee; --muted: #8f9aa7; --border: #2b333d;
+    --accent: #5cc98a; --accent-soft: #1d3327; --row-hover: #212932; --head: #202831;
+    --warn: #e0a84a; --warn-soft: #3a2f1c; --danger: #e5706a; --danger-soft: #3b2222; --scroll: #3a4552;
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.45 "Segoe UI", system-ui, sans-serif; }
+
+header { padding: 12px 20px; border-bottom: 1px solid var(--border); background: var(--panel); display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+header h1 { margin: 0; font-size: 18px; }
+header h1 a { color: inherit; text-decoration: none; }
+.tab-group { display: flex; align-items: center; }
+.tab-group .tabs { border-radius: 0 7px 7px 0; }
+/* A greyed-out, button-like title on the left end of each group of tabs */
+.tab-group-label { align-self: stretch; display: flex; align-items: center; justify-content: center; padding: 0 9px; border: 1px solid var(--border); border-right: 0; border-radius: 7px 0 0 7px; background: var(--bg); color: var(--muted); font-size: 10px; font-weight: 600; line-height: 1.15; text-align: center; opacity: .75; user-select: none; }
+.tabs { display: flex; gap: 2px; background: var(--head); border-radius: 7px; padding: 2px; }
+.tabs button, .tabs a { font: inherit; border: 0; background: none; padding: 3px 14px; border-radius: 5px; color: var(--muted); text-decoration: none; cursor: pointer; }
+.tabs button:hover, .tabs a:hover { color: var(--text); }
+.tabs .on { background: var(--panel); color: var(--text); box-shadow: 0 1px 2px rgba(0,0,0,.2); }
+/* Alt+H (see common.js) */
+body.hide-crop-button #mode-tabs [data-mode="compare"] { display: none; }

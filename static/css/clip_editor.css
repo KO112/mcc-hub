@@ -1,0 +1,167 @@
+/* The clip editor & viewer (after common.css) */
+:root { --sel: rgba(47, 125, 79, 0.28); --track: #d5dae0; --shade: rgba(0, 0, 0, 0.55); }
+@media (prefers-color-scheme: dark) {
+  :root { --sel: rgba(92, 201, 138, 0.3); --track: #2f3843; }
+}
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; }
+#queue { margin-left: auto; display: flex; align-items: center; gap: 10px; color: var(--muted); cursor: pointer; user-select: none; }
+#queue .bar { width: 60px; }
+#queue .slot { display: flex; align-items: center; gap: 5px; font-size: 12px; }
+.bar.retry > div { background: var(--warn); }
+.layout { flex: 1; display: grid; grid-template-columns: var(--sidebar-width, 340px) 1fr; min-height: 0; }
+aside { position: relative; border-right: 1px solid var(--border); background: var(--panel); display: flex; flex-direction: column; min-height: 0; }
+/* Drag the sidebar's edge to resize it */
+.resizer { position: absolute; top: 0; bottom: 0; right: -5px; width: 9px; cursor: col-resize; z-index: 5; touch-action: none; }
+.resizer:hover, .resizer.dragging { background: linear-gradient(to right, transparent 3px, var(--accent) 3px 6px, transparent 6px); }
+aside .filters { padding: 10px; display: flex; gap: 6px; border-bottom: 1px solid var(--border); }
+aside .filters input { flex: 1; min-width: 0; }
+#clip-list { overflow-y: auto; flex: 1; }
+.clip { display: grid; grid-template-columns: clamp(112px, 35%, 260px) 1fr; gap: 10px; padding: 8px 10px; border-bottom: 1px solid var(--border); cursor: pointer; }
+.clip:hover { background: var(--row-hover); }
+.clip.active { background: var(--accent-soft); }
+.clip img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 4px; background: var(--head); display: block; }
+.clip .name { font-weight: 600; word-break: break-word; line-height: 1.25; }
+.clip .name.unnamed { font-weight: 400; color: var(--muted); }
+.clip .when { color: var(--muted); font-size: 12px; }
+.badges { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 3px; }
+.badge { font-size: 11px; padding: 0 6px; border-radius: 4px; background: var(--head); color: var(--muted); white-space: nowrap; }
+.badge.ok { background: var(--accent-soft); color: var(--accent); }
+.badge.busy { background: var(--warn-soft); color: var(--warn); }
+.badge.bad { background: var(--danger-soft); color: var(--danger); }
+main { overflow-y: auto; padding: 16px 20px 0; min-width: 0; }
+section { background: var(--panel); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 16px; }
+h2 { margin: 0 0 4px; font-size: 17px; word-break: break-word; }
+h3 { margin: 0 0 10px; font-size: 14px; }
+.sub, .hint { color: var(--muted); font-size: 12px; }
+.empty { color: var(--muted); padding: 40px; text-align: center; }
+select, input, button { font: inherit; color: inherit; }
+select, input { background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 5px 8px; }
+input[type=number] { width: 90px; font-variant-numeric: tabular-nums; }
+button { background: var(--head); border: 1px solid var(--border); border-radius: 6px; padding: 5px 12px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: 0.5; cursor: default; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; padding: 7px 18px; }
+button.small { padding: 1px 8px; font-size: 12px; }
+button.toggle.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+button.danger { color: var(--danger); }
+button.danger:hover:not(:disabled) { border-color: var(--danger); }
+
+/* Player */
+.stage { background: #000; border-radius: 6px; display: flex; justify-content: center; overflow: hidden; }
+.viewport { position: relative; overflow: hidden; width: 100%; max-height: 62vh; }
+.viewport video { position: absolute; inset: 0; display: block; width: 100%; height: 100%; object-fit: contain; cursor: pointer; }
+.viewport .loading { position: absolute; inset: 0; display: grid; place-items: center; color: #aaa; }
+.transport { display: flex; align-items: center; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.time { font-variant-numeric: tabular-nums; min-width: 150px; }
+.scrub { position: relative; height: 22px; flex: 1; min-width: 160px; cursor: pointer; touch-action: none; }
+.scrub .track { position: absolute; left: 0; right: 0; top: 9px; height: 4px; border-radius: 2px; background: var(--track); }
+.scrub .fill { position: absolute; left: 0; top: 9px; height: 4px; border-radius: 2px; background: var(--accent); }
+.scrub .knob { position: absolute; top: 4px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--accent); }
+.volume { display: flex; align-items: center; gap: 4px; }
+.volume input { width: 90px; margin: 0; padding: 0; border: 0; background: none; accent-color: var(--accent); cursor: pointer; }
+#speed { font-variant-numeric: tabular-nums; }
+/* The crop note gets a line of its own under the controls, or sits beside Loop when the seek bar can spare it */
+#viewing-note { order: 1; flex: 1 0 100%; }
+.transport.note-inline #viewing-note { order: 0; flex: none; white-space: nowrap; }
+
+/* Range selection */
+.timeline { position: relative; height: 44px; margin: 0 8px; cursor: pointer; touch-action: none; user-select: none; }
+.timeline .track { position: absolute; left: 0; right: 0; top: 14px; height: 16px; border-radius: 4px; background: var(--track); }
+.timeline .sel { position: absolute; top: 14px; height: 16px; background: var(--sel); border-top: 2px solid var(--accent); border-bottom: 2px solid var(--accent); }
+.timeline .handle { position: absolute; top: 6px; width: 12px; height: 32px; margin-left: -6px; border-radius: 3px; background: var(--accent); cursor: ew-resize; z-index: 2; }
+.timeline .handle::after { content: ""; position: absolute; left: 5px; top: 9px; width: 2px; height: 14px; background: rgba(255,255,255,.7); }
+.timeline .playhead { position: absolute; top: 2px; bottom: 2px; width: 2px; margin-left: -1px; background: var(--text); z-index: 1; pointer-events: none; }
+.timeline .tick { position: absolute; top: 34px; font-size: 10px; color: var(--muted); transform: translateX(-50%); pointer-events: none; }
+/* The handles span the width above the start/end controls, or sit between them once those take up ≤ 2/3 of it */
+.range { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 14px; }
+.range .timeline { order: -1; flex: 1 1 100%; }
+.range.inline { flex-wrap: nowrap; }
+.range.inline .timeline { order: 0; flex: 1 1 0; min-width: 0; }
+.range-group { display: flex; align-items: center; gap: 8px; flex: none; white-space: nowrap; }
+.range-group label { display: flex; align-items: center; gap: 6px; }
+/* Slow-mo: a second range, replayed slowed down after the first. The one being edited (I/O, keys, playback) is lit */
+.slowmo-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-top: 12px; }
+#player:not(.slowmo) [data-range="slow"], #player:not(.slowmo) .slow-speed, #player:not(.slowmo) .slow-zoom { display: none; }
+.slow-speed, .slow-zoom { display: flex; align-items: center; gap: 6px; }
+.slow-speed input, .slow-zoom input { width: 80px; }
+#player.slowmo .range { padding: 4px 8px; border-radius: 6px; border: 1px solid transparent; cursor: pointer; }
+#player.slowmo .range.active { border-color: var(--accent); background: var(--accent-soft); cursor: default; }
+#player.slowmo .range[data-range="slow"] { margin-top: 6px; }
+
+/* Generate: preset as narrow as it'll go, then naming with its buttons stacked at the far right (the name box gets
+   all the width between) & the output name */
+.generate { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px 32px; align-items: start; border-top: 1px solid var(--border); margin-top: 14px; padding-top: 14px; }
+.form.naming { grid-template-columns: auto minmax(160px, 1fr) auto; }
+.form.naming button { justify-self: stretch; }
+.form.naming #generate { grid-row: span 2; align-self: start; }
+.form { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; align-items: center; }
+.form select { justify-self: start; }
+.actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.error { color: var(--danger); }
+code { font-family: Consolas, monospace; font-size: 12px; background: var(--bg); padding: 1px 5px; border-radius: 4px; word-break: break-all; }
+
+/* Versions: all on one line when it fits. Otherwise the rest (which won't shrink below its one-line width) wraps
+   whole, leaving the file name alone on the first line; if even the rest doesn't fit, its buttons drop under it */
+.version { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; padding: 7px 8px; border-bottom: 1px solid var(--border); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.version .file { white-space: normal; }
+.version .rest { flex: 1 0 auto; max-width: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 5px 14px; }
+.version .details { display: flex; flex-wrap: wrap; gap: 2px 12px; }
+.version .buttons { margin-left: auto; display: flex; gap: 4px; }
+.version { cursor: pointer; }
+.version:hover { background: var(--bg); }
+.version.playing { background: var(--accent-soft); }
+.versions-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.versions-head h3 { margin: 0; }
+/* The game the clip was recorded in (from its carnage report), above Versions */
+.game { margin-bottom: 14px; padding-bottom: 12px; border-bottom: 1px solid var(--border); }
+.game .versions-head { margin-bottom: 4px; }
+.game a { color: var(--accent); }
+
+.bar { height: 6px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.bar > div { height: 100%; background: var(--accent); transition: width .15s linear; }
+#jobs-panel { display: none; position: fixed; right: 16px; top: 52px; width: min(520px, calc(100vw - 32px)); max-height: 70vh; overflow-y: auto; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.25); z-index: 10; }
+#jobs-panel.open { display: block; }
+#jobs-panel .job { padding: 8px 12px; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 1fr auto; gap: 4px 10px; }
+#jobs-panel .job .what { word-break: break-word; }
+#jobs-panel .job .bar { grid-column: 1 / -1; }
+.kbd { font-family: Consolas, monospace; font-size: 11px; border: 1px solid var(--border); border-radius: 3px; padding: 0 4px; }
+
+/* Keyboard shortcuts help, floating bottom right */
+#help-button { position: fixed; right: 22px; bottom: 14px; width: 32px; height: 32px; padding: 0; border-radius: 50%; background: var(--panel); font-weight: 700; box-shadow: 0 2px 8px rgba(0,0,0,.25); z-index: 10; }
+#help-button.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+#help-panel { display: none; position: fixed; right: 22px; bottom: 56px; max-width: calc(100vw - 44px); max-height: calc(100vh - 80px); overflow-y: auto; padding: 12px 16px; background: var(--panel); border: 1px solid var(--border); border-radius: 8px; box-shadow: 0 8px 30px rgba(0,0,0,.25); z-index: 10; }
+#help-panel.open { display: block; }
+#help-panel dl { display: grid; grid-template-columns: auto auto; gap: 5px 14px; margin: 0; }
+#help-panel dt { text-align: right; white-space: nowrap; }
+#help-panel dd { margin: 0; }
+
+/* Viewer mode: just the video, as big as the window allows */
+body.viewer .editor-only { display: none !important; }
+/* Alt+H: no Crop Preview button (the preview stays on), and no resolutions */
+body.hide-crop-button #crop, body.hide-crop-button #viewing-note, body.hide-crop-button .version .resolution { display: none; }
+body.viewer main { display: flex; flex-direction: column; }
+body.viewer #player { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+body.viewer .transport { padding-right: 34px; } /* Clear of the help button */
+body.viewer .stage { flex: 1; min-height: 0; align-items: center; }
+/* .fullscreen rather than :fullscreen, to also cover extensions that fake full screen in the window (e.g. Windowed) */
+body.viewer .viewport, .stage.fullscreen .viewport { max-height: none; }
+.stage.fullscreen { align-items: center; border-radius: 0; }
+
+/* Wide enough that the video's black side bars could hold Versions: it becomes a column on the right, and the
+   video gets all the height left (see layoutViewport) */
+main { --versions-width: 520px; }
+main.side { display: grid; grid-template-columns: minmax(0, 1fr) var(--versions-width); grid-template-rows: minmax(0, 1fr); column-gap: 16px; }
+main.side #player { display: flex; flex-direction: column; min-height: 0; }
+main.side .stage { flex: 1; min-height: 0; align-items: center; }
+main.side .viewport { max-height: none; }
+main.side #versions { align-self: start; max-height: calc(100% - 16px); overflow-y: auto; }
+
+@media (max-width: 700px) {
+  .generate { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; }
+  aside { max-height: 40vh; border-right: 0; border-bottom: 1px solid var(--border); }
+  .resizer { display: none; }
+}

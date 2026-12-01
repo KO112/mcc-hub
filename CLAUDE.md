@@ -21,7 +21,10 @@ It serves http://localhost:11200 (`/stats`, `/pairings`, `/games`, `/players/<ga
   - `clip_library.py`: the clip watcher, the encode queue, renames and the playback copies.
   - `clip_encoder.py`: turns VidCoder presets into ffmpeg runs.
   - `clip_compare.py`: test encodes and VMAF for the Compare page.
-- `static/`: one HTML page per area (`carnage_reports.html`, `clip_editor.html`, `clip_compare.html`). Plain JS, no build step.
+- `static/`: one HTML page per area (`carnage_reports.html`, `clip_editor.html`, `clip_compare.html`). Plain JS (classic scripts sharing globals, not modules), no build step. Served at `/static/` with no-cache, like the pages.
+  - `css/` and `js/`: each page's own `<page>.css` and `<page>.js`, loaded after `common.css` and `common.js`:
+    - `common.css`: the theme colors, the base text, and the header with its tabs.
+    - `common.js`: the small helpers (`$`, `esc`, `enc`, `clamp`), `store` (`localStorage` that can't throw), `api()`, `mapLabel`, `jobsSummary`, and Alt+H (hides the Compare tab on every page).
 - `data/`: everything the app reads and writes, apart from the clips and their cache.
   - `carnage-reports/`: the archived reports and their `.json` sidecars. Its `archive/` subfolder holds reports left out of the stats; they still count as seen.
   - `logs/`: `mcc_hub.log`, which rotates.

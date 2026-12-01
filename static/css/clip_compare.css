@@ -1,0 +1,57 @@
+/* The Compare page (after common.css) */
+:root { --orig: #3d6fb6; --orig-soft: #e2ebf7; }
+@media (prefers-color-scheme: dark) {
+  :root { --orig: #7aa7e8; --orig-soft: #1c2a3d; }
+}
+html, body { height: 100%; }
+body { display: flex; flex-direction: column; }
+.picker { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.picker select { max-width: 420px; }
+.sub { color: var(--muted); font-size: 13px; }
+button, select { font: inherit; color: inherit; background: var(--panel); border: 1px solid var(--border); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+select { background: var(--bg); padding: 5px 8px; }
+button:hover:not(:disabled) { border-color: var(--muted); }
+button:disabled { opacity: .5; cursor: default; }
+button.toggle.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+button.small { padding: 2px 8px; font-size: 12px; }
+
+main { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 12px 20px 14px; }
+.variants { display: flex; gap: 8px; flex-wrap: wrap; align-items: stretch; }
+.variant { border: 1px solid var(--border); background: var(--panel); border-radius: 8px; padding: 6px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 170px; cursor: default; }
+.variant.ready { cursor: pointer; }
+.variant.ready:hover { border-color: var(--muted); }
+.variant.on { border-color: var(--accent); background: var(--accent-soft); }
+.variant .name { font-weight: 600; display: flex; align-items: center; gap: 6px; }
+.variant .name .x { margin-left: auto; border: 0; background: none; padding: 0 2px; color: var(--muted); font-size: 15px; line-height: 1; }
+.variant .name .x:hover { color: var(--danger); }
+.variant .stats { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; display: flex; align-items: center; gap: 6px; min-height: 22px; }
+.variant .stats b { color: var(--text); font-weight: 600; }
+.variant .error { color: var(--danger); font-size: 12px; max-width: 260px; }
+.variant .bar { height: 4px; border-radius: 2px; background: var(--border); overflow: hidden; flex: 1; min-width: 60px; }
+.variant .bar div { height: 100%; background: var(--accent); }
+.variants .all { align-self: center; }
+
+.view { flex: 1; min-height: 0; position: relative; overflow: hidden; background: #000; border-radius: 8px; user-select: none; cursor: grab; }
+.view.dragging { cursor: grabbing; }
+.view.fullscreen { border-radius: 0; }
+.layer { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+.layer video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: fill; }
+.layer video.top { z-index: 1; }
+.view .empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #ccc; background: rgba(0,0,0,.6); z-index: 3; text-align: center; padding: 20px; }
+.label { position: absolute; left: 14px; top: 12px; z-index: 2; padding: 6px 14px; border-radius: 7px; font-weight: 700; font-size: 18px; color: #fff; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,.4); }
+.label.orig { background: #3d6fb6; }
+.label.enc { background: #2f7d4f; }
+.label.blind { background: #6b4fa3; }
+.label small { font-weight: 500; font-size: 13px; opacity: .9; margin-left: 8px; }
+.zoom { position: absolute; right: 12px; top: 12px; z-index: 2; padding: 3px 9px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font-size: 12px; pointer-events: none; font-variant-numeric: tabular-nums; }
+
+.transport { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.transport .time { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 120px; }
+.transport input[type=range] { accent-color: var(--accent); }
+#scrub { flex: 1; min-width: 200px; }
+#play { width: 40px; }
+#flip { font-weight: 600; min-width: 150px; }
+.volume { display: flex; align-items: center; gap: 4px; }
+.volume input { width: 80px; }
+.keys { color: var(--muted); font-size: 12px; display: flex; gap: 14px; flex-wrap: wrap; }
+.kbd { display: inline-block; min-width: 18px; padding: 0 5px; border: 1px solid var(--border); border-bottom-width: 2px; border-radius: 4px; background: var(--panel); text-align: center; font-size: 11px; color: var(--text); }
