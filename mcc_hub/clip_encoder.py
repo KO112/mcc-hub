@@ -10,7 +10,6 @@ from __future__ import annotations
 
 # Standard
 import functools
-import json
 import logging
 import math
 import os
@@ -25,6 +24,7 @@ import typing
 # External
 import psutil
 import pydantic
+import pydantic.alias_generators
 
 # Internal
 from . import paths
@@ -85,40 +85,106 @@ FFPROBE = find_tool("ffprobe")
 # Presets
 
 
-class Preset(pydantic.BaseModel):
+class VidCoderModel(pydantic.BaseModel):
+    """Part of a preset as VidCoder stores it: PascalCase keys (`video_encoder` reads "VideoEncoder"), and only the
+        settings the MCC presets use (the rest are ignored). Nulls count as unset, so the defaults apply."""
+    model_config = pydantic.ConfigDict(alias_generator=pydantic.alias_generators.to_pascal, populate_by_name=True)
+
+    @pydantic.model_validator(mode="before")
+    @classmethod
+    def drop_nulls(cls, data: typing.Any) -> typing.Any:
+        return {key: value for key, value in data.items() if value is not None} if isinstance(data, dict) else data
+
+
+class Cropping(VidCoderModel):
+    top: int = 0
+    bottom: int = 0
+    left: int = 0
+    right: int = 0
+
+
+class AudioEncoding(VidCoderModel):
+    input_number: int = 0  # 1-based source track (0 = the first)
+    encoder: str = "av_aac"
+    bitrate: int = 0       # kbps (0 = the encoder's default)
+    mixdown: str = ""
+    sample_rate_raw: int = 0
+    gain: float = 0        # dB
+
+    @property
+    def track(self) -> int:
+        """The 0-based source track."""
+        return max(self.input_number - 1, 0)
+
+
+class VidCoderProfile(VidCoderModel):
+    video_encoder: str = ""
+    video_encode_rate_type: str = ""  # "TargetSize", "AverageBitrate", or anything else for constant quality
+    target_size: float = 0            # MiB
+    video_bitrate: int = 0            # kbps
+    quality: float = 22
+    video_preset: str = ""
+    video_options: str = ""           # e.g. "bframes=16:rc-lookahead=120"
+    container_name: str = ""
+    sizing_mode: str = "Automatic"
+    width: int = 0                    # The size limit (0 = none), or the exact size when sizing_mode is "Manual"
+    height: int = 0
+    scaling_mode: str = "DownscaleOnly"
+    cropping_type: str = ""
+    cropping: Cropping = pydantic.Field(default_factory=Cropping)
+    framerate: float = 0              # 0 = the source's
+    audio_encodings: list[AudioEncoding] = []
+
+    @property
+    def ffmpeg_encoder(self) -> str:
+        return VIDEO_ENCODERS.get(self.video_encoder, "hevc_nvenc")
+
+    @property
+    def crop(self) -> Cropping:
+        """The crop to apply: only custom crops are supported."""
+        return self.cropping if self.cropping_type == "Custom" else Cropping()
+
+
+class Preset(VidCoderModel):
     name: str
-    profile: dict[str, typing.Any]
+    is_built_in: bool = False
+    is_queue: bool = False
+    profile: VidCoderProfile = pydantic.Field(alias="EncodingProfile")
 
     @property
     def target_size_mb(self) -> float | None:
-        if self.profile.get("VideoEncodeRateType") == "TargetSize":
-            return float(self.profile.get("TargetSize") or 0) or None
+        if self.profile.video_encode_rate_type == "TargetSize":
+            return self.profile.target_size or None
         return None
 
     @property
     def quality_label(self) -> str:
         """What VidCoder's `{quality}` file name token expands to, e.g. "8.5" for an 8.5 MiB target size."""
-        rate_type = self.profile.get("VideoEncodeRateType")
+        rate_type = self.profile.video_encode_rate_type
         if rate_type == "TargetSize":
-            return f"{self.profile.get('TargetSize'):g}"
+            return f"{self.profile.target_size:g}"
         if rate_type == "AverageBitrate":
-            return f"{self.profile.get('VideoBitrate')}kbps"
-        return f"q{self.profile.get('Quality'):g}"
+            return f"{self.profile.video_bitrate}kbps"
+        return f"q{self.profile.quality:g}"
 
     @property
     def extension(self) -> str:
-        return ".mkv" if self.profile.get("ContainerName") == "av_mkv" else ".mp4"
+        return ".mkv" if self.profile.container_name == "av_mkv" else ".mp4"
 
 
 def load_presets() -> list[Preset]:
-    """User-made (non built-in) VidCoder presets, in VidCoder's order."""
+    """User-made (non built-in) VidCoder presets, in VidCoder's order. Ones that can't be read are logged & left out."""
     with sqlite3.connect(f"file:{VIDCODER_DB.as_posix()}?mode=ro", uri=True) as db:
         rows = db.execute("SELECT json FROM presetsJson").fetchall()
     presets = []
     for (raw,) in rows:
-        data = json.loads(raw)
-        if not data.get("IsBuiltIn") and not data.get("IsQueue"):
-            presets.append(Preset(name=data["Name"], profile=data["EncodingProfile"]))
+        try:
+            preset = Preset.model_validate_json(raw)
+        except pydantic.ValidationError as error:
+            logger.warning("Skipping a VidCoder preset that can't be read: %s", error)
+            continue
+        if not preset.is_built_in and not preset.is_queue:
+            presets.append(preset)
     return presets
 
 
@@ -143,8 +209,8 @@ class VideoInfo(pydantic.BaseModel):
 
 
 class SlowMo(pydantic.BaseModel):
-    """A range of the source replayed in slow motion after the main range, with its audio slowed (& pitched down) to
-        match, optionally magnified on the middle of the frame."""
+    """A range of the source replayed in slow motion after the main range, with its audio slowed (& pitched down) to match,
+        optionally magnified on the middle of the frame."""
     start: float = pydantic.Field(ge=0)
     end: float = pydantic.Field(gt=0)
     speed: float = pydantic.Field(ge=0.1)           # e.g. 0.5 = half speed, twice as long (over 1 speeds it up instead)
@@ -156,31 +222,55 @@ class SlowMo(pydantic.BaseModel):
         return (self.end - self.start) / self.speed
 
 
+class ProbeStream(pydantic.BaseModel):
+    """One stream in ffprobe's JSON output, with only the entries asked for (ffprobe gives some numbers as strings)."""
+    codec_type: str = ""
+    codec_name: str | None = None
+    width: int | None = None
+    height: int | None = None
+    avg_frame_rate: str = "0/1"
+    sample_rate: int = 48000
+
+    @property
+    def fps(self) -> float:
+        num, _, den = self.avg_frame_rate.partition("/")
+        return float(num) / float(den or 1) if float(den or 1) else 0.0
+
+
+class ProbeFormat(pydantic.BaseModel):
+    duration: float | None = None
+
+
+class ProbeResult(pydantic.BaseModel):
+    streams: list[ProbeStream] = []
+    format: ProbeFormat = pydantic.Field(default_factory=ProbeFormat)
+
+
+def run_ffprobe(path: pathlib.Path, *args: str) -> ProbeResult:
+    result = subprocess.run(
+        [FFPROBE, "-v", "error", *args, "-of", "json", str(path)], capture_output=True, text=True, check=True, creationflags=NO_WINDOW,
+    )
+    return ProbeResult.model_validate_json(result.stdout)
+
+
 def probe_audio_rates(path: pathlib.Path) -> list[int]:
     """The sample rate of each audio stream, in order."""
-    result = subprocess.run(
-        [FFPROBE, "-v", "error", "-select_streams", "a", "-show_entries", "stream=sample_rate", "-of", "json", str(path)],
-        capture_output=True, text=True, check=True, creationflags=NO_WINDOW,
-    )
-    return [int(stream.get("sample_rate") or 48000) for stream in json.loads(result.stdout)["streams"]]
+    return [stream.sample_rate for stream in run_ffprobe(path, "-select_streams", "a", "-show_entries", "stream=sample_rate").streams]
 
 
 def probe(path: pathlib.Path) -> VideoInfo:
-    result = subprocess.run(
-        [FFPROBE, "-v", "error",
-         "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate:format=duration", "-of", "json", str(path)],
-        capture_output=True, text=True, check=True, creationflags=NO_WINDOW,
-    )
-    data = json.loads(result.stdout)
-    stream = next(stream for stream in data["streams"] if stream.get("codec_type") == "video")
-    num, _, den = stream.get("avg_frame_rate", "0/1").partition("/")
+    """Raises ValueError (a pydantic.ValidationError, for missing entries) if the file has no usable video stream."""
+    result = run_ffprobe(path, "-show_entries", "stream=codec_type,codec_name,width,height,avg_frame_rate:format=duration")
+    video = next((stream for stream in result.streams if stream.codec_type == "video"), None)
+    if video is None:
+        raise ValueError(f"{path.name} has no video stream")
     return VideoInfo(
-        duration = float(data["format"]["duration"]),
-        width = stream["width"],
-        height = stream["height"],
-        fps = float(num) / float(den or 1) if float(den or 1) else 0.0,
-        video_codec = stream["codec_name"],
-        audio_tracks = sum(stream.get("codec_type") == "audio" for stream in data["streams"]),
+        duration = result.format.duration,
+        width = video.width,
+        height = video.height,
+        fps = video.fps,
+        video_codec = video.codec_name,
+        audio_tracks = sum(stream.codec_type == "audio" for stream in result.streams),
     )
 
 
@@ -258,7 +348,7 @@ def nvenc_works(encoder: str, gpu: int) -> bool:
 def gpu_for(preset: Preset, gpu: int | None) -> int | None:
     """`gpu`, or another GPU when it can't do the preset's NVENC encoder (sharing that GPU's engines is still faster
         than the CPU). None (the default GPU) is left alone."""
-    encoder = VIDEO_ENCODERS.get(preset.profile.get("VideoEncoder", ""), "hevc_nvenc")
+    encoder = preset.profile.ffmpeg_encoder
     if gpu is None or not encoder.endswith("_nvenc") or nvenc_works(encoder, gpu):
         return gpu
     other = next((g for g in range(4) if g != gpu and nvenc_works(encoder, g)), None)
@@ -270,28 +360,28 @@ def even(value: float) -> int:
     return max(2, int(round(value / 2)) * 2)
 
 
-def video_filters(profile: dict[str, typing.Any], info: VideoInfo, zoom: float = 1.0) -> list[str]:
+def video_filters(profile: VidCoderProfile, info: VideoInfo, zoom: float = 1.0) -> list[str]:
     """`zoom` > 1 magnifies the middle of the preset's frame, keeping its output size (for slow-mo replays)."""
     filters = []
     width, height = info.width, info.height
     left = top = 0
 
-    crop = profile.get("Cropping") or {}
-    if profile.get("CroppingType") == "Custom" and any(crop.get(side) for side in ("Top", "Bottom", "Left", "Right")):
-        width -= crop.get("Left", 0) + crop.get("Right", 0)
-        height -= crop.get("Top", 0) + crop.get("Bottom", 0)
+    crop = profile.crop
+    if any((crop.top, crop.bottom, crop.left, crop.right)):
+        width -= crop.left + crop.right
+        height -= crop.top + crop.bottom
         if width <= 0 or height <= 0:
             raise ValueError(f"Preset crops more than the whole {info.width}x{info.height} frame")
-        left, top = crop.get("Left", 0), crop.get("Top", 0)
-    elif profile.get("CroppingType") == "Automatic":
+        left, top = crop.left, crop.top
+    elif profile.cropping_type == "Automatic":
         logger.warning("Automatic cropping isn't supported, encoding uncropped")
 
-    max_w, max_h = profile.get("Width") or 0, profile.get("Height") or 0
-    if profile.get("SizingMode") == "Manual" and max_w and max_h:
+    max_w, max_h = profile.width, profile.height
+    if profile.sizing_mode == "Manual" and max_w and max_h:
         out_w, out_h = max_w, max_h
     else:
         scale = min(max_w / width if max_w else 1.0, max_h / height if max_h else 1.0)
-        if profile.get("ScalingMode", "DownscaleOnly") == "DownscaleOnly":
+        if profile.scaling_mode == "DownscaleOnly":
             scale = min(scale, 1.0)
         out_w, out_h = width * scale, height * scale
     out_w, out_h = even(out_w), even(out_h)
@@ -306,36 +396,34 @@ def video_filters(profile: dict[str, typing.Any], info: VideoInfo, zoom: float =
         filters.append(f"scale={out_w}:{out_h}:flags=lanczos")
     filters.append("setsar=1")
 
-    if framerate := profile.get("Framerate"):
-        filters.append(f"fps={framerate}")
+    if profile.framerate:
+        filters.append(f"fps={profile.framerate:g}")
     return filters
 
 
-def audio_args(profile: dict[str, typing.Any], sources: list[str] | None = None) -> tuple[list[str], int]:
+def audio_args(profile: VidCoderProfile, sources: list[str] | None = None) -> tuple[list[str], int]:
     """ffmpeg audio args, plus the total audio bitrate in kbps (needed to hit a target size). `sources` are filtergraph
         outputs to use instead of the input's tracks, one per encoding (for slow-mo): those can't be copied, and their
         gain is applied in the graph."""
     args: list[str] = []
     total_kbps = 0
-    for index, encoding in enumerate(profile.get("AudioEncodings") or []):
-        track = max(encoding.get("InputNumber", 0) - 1, 0)
+    for index, encoding in enumerate(profile.audio_encodings):
         if sources is not None and index >= len(sources):
             break  # The source has fewer audio tracks than the preset encodes
-        args += ["-map", sources[index] if sources is not None else f"0:a:{track}?"]
-        encoder = encoding.get("Encoder", "av_aac")
-        if encoder.startswith("copy") and sources is None:
+        args += ["-map", sources[index] if sources is not None else f"0:a:{encoding.track}?"]
+        if encoding.encoder.startswith("copy") and sources is None:
             args += [f"-c:a:{index}", "copy"]
             continue
-        args += [f"-c:a:{index}", AUDIO_ENCODERS.get(encoder, "aac")]
-        if bitrate := encoding.get("Bitrate"):
-            args += [f"-b:a:{index}", f"{bitrate}k"]
-            total_kbps += bitrate
-        if channels := MIXDOWN_CHANNELS.get(encoding.get("Mixdown", "")):
+        args += [f"-c:a:{index}", AUDIO_ENCODERS.get(encoding.encoder, "aac")]
+        if encoding.bitrate:
+            args += [f"-b:a:{index}", f"{encoding.bitrate}k"]
+            total_kbps += encoding.bitrate
+        if channels := MIXDOWN_CHANNELS.get(encoding.mixdown):
             args += [f"-ac:a:{index}", str(channels)]
-        if sample_rate := encoding.get("SampleRateRaw"):
-            args += [f"-ar:a:{index}", str(sample_rate)]
-        if (gain := encoding.get("Gain")) and sources is None:
-            args += [f"-filter:a:{index}", f"volume={gain}dB"]
+        if encoding.sample_rate_raw:
+            args += [f"-ar:a:{index}", str(encoding.sample_rate_raw)]
+        if encoding.gain and sources is None:
+            args += [f"-filter:a:{index}", f"volume={encoding.gain:g}dB"]
     return args, total_kbps
 
 
@@ -351,19 +439,19 @@ def target_video_kbps(target_mb: float, duration: float, audio_kbps: int) -> int
     return max(100, int(total_kbits / duration - audio_kbps))
 
 
-def video_args(profile: dict[str, typing.Any], video_kbps: int | None, gpu: int | None = None) -> list[str]:
-    encoder = VIDEO_ENCODERS.get(profile.get("VideoEncoder", ""), "hevc_nvenc")
+def video_args(profile: VidCoderProfile, video_kbps: int | None, gpu: int | None = None) -> list[str]:
+    encoder = profile.ffmpeg_encoder
     args = ["-c:v", encoder]
     is_nvenc = encoder.endswith("_nvenc")
     if is_nvenc and gpu is not None:
         args += ["-gpu", str(gpu)]
 
-    if preset := profile.get("VideoPreset"):
+    if preset := profile.video_preset:
         args += ["-preset", NVENC_PRESETS.get(preset, preset) if is_nvenc else preset]
     if is_nvenc:
         args += ["-tune", "hq", "-spatial-aq", "1", "-temporal-aq", "1"]
 
-    for option in filter(None, (profile.get("VideoOptions") or "").split(":")):
+    for option in filter(None, profile.video_options.split(":")):
         key, _, value = option.partition("=")
         if is_nvenc and key in NVENC_OPTIONS:
             if key == "bframes":
@@ -379,23 +467,22 @@ def video_args(profile: dict[str, typing.Any], video_kbps: int | None, gpu: int 
         if is_nvenc:
             args += ["-rc", "vbr", "-multipass", "fullres", "-maxrate", f"{video_kbps * 2}k", "-bufsize", f"{video_kbps * 2}k"]
     else:
-        quality = profile.get("Quality", 22)
-        args += ["-rc", "vbr", "-cq", f"{quality:g}", "-b:v", "0"] if is_nvenc else ["-crf", f"{quality:g}"]
+        quality = f"{profile.quality:g}"
+        args += ["-rc", "vbr", "-cq", quality, "-b:v", "0"] if is_nvenc else ["-crf", quality]
 
     if encoder == "hevc_nvenc":
         args += ["-tag:v", "hvc1"]  # Lets browsers / Discord / Apple players recognise HEVC in MP4
     return args
 
 
-def encoding_tracks(profile: dict[str, typing.Any], track_count: int) -> list[tuple[list[int], float]]:
+def encoding_tracks(profile: VidCoderProfile, track_count: int) -> list[tuple[list[int], float]]:
     """For each audio encoding the source has a track for: the source tracks it uses (every one, mixed, for an encoding of
         the first track: see MIC_MIX) and its gain."""
     tracks = []
-    for encoding in profile.get("AudioEncodings") or []:
-        track = max(encoding.get("InputNumber", 0) - 1, 0)
-        if track >= track_count:
+    for encoding in profile.audio_encodings:
+        if encoding.track >= track_count:
             break
-        tracks.append((list(range(track_count)) if track == 0 else [track], encoding.get("Gain") or 0))
+        tracks.append((list(range(track_count)) if encoding.track == 0 else [encoding.track], encoding.gain))
     return tracks
 
 
@@ -405,16 +492,16 @@ def track_inputs(input_index: int, tracks: list[int]) -> str:
     return f"{labels}{MIC_MIX.format(count=len(tracks))}," if len(tracks) > 1 else labels
 
 
-def mixed_audio_graph(profile: dict[str, typing.Any], track_count: int) -> tuple[str, list[str]] | None:
+def mixed_audio_graph(profile: VidCoderProfile, track_count: int) -> tuple[str, list[str]] | None:
     """Without slow-mo: a filtergraph mixing the mic in, plus its audio outputs, or None when there's nothing to mix."""
     tracks = encoding_tracks(profile, track_count)
     if all(len(sources) == 1 for sources, _ in tracks):
         return None
-    graph = [f"{track_inputs(0, sources)}{f'volume={gain}dB' if gain else 'anull'}[a{index}]" for index, (sources, gain) in enumerate(tracks)]
+    graph = [f"{track_inputs(0, sources)}{f'volume={gain:g}dB' if gain else 'anull'}[a{index}]" for index, (sources, gain) in enumerate(tracks)]
     return ";".join(graph), [f"[a{index}]" for index in range(len(tracks))]
 
 
-def slowmo_graph(profile: dict[str, typing.Any], info: VideoInfo, slowmo: SlowMo, audio_rates: list[int]) -> tuple[str, list[str]]:
+def slowmo_graph(profile: VidCoderProfile, info: VideoInfo, slowmo: SlowMo, audio_rates: list[int]) -> tuple[str, list[str]]:
     """A filtergraph joining input 0 (the main range) & input 1 (the slow-mo range, slowed down), plus its audio
         outputs, one per audio encoding. Slowed video repeats frames to keep the frame rate; slowed audio plays at a
         lower sample rate, so it pitches down like slowed tape."""
@@ -436,7 +523,7 @@ def slowmo_graph(profile: dict[str, typing.Any], info: VideoInfo, slowmo: SlowMo
     outputs = "".join(f"[ac{index}]" for index in range(len(tracks)))
     graph.append(f"{segments}concat=n=2:v=1:a={len(tracks)}[v]{outputs}")
     for index, (_, gain) in enumerate(tracks):
-        graph.append(f"[ac{index}]volume={gain}dB[a{index}]" if gain else f"[ac{index}]anull[a{index}]")
+        graph.append(f"[ac{index}]volume={gain:g}dB[a{index}]" if gain else f"[ac{index}]anull[a{index}]")
     return ";".join(graph), [f"[a{index}]" for index in range(len(tracks))]
 
 
@@ -526,7 +613,7 @@ def encode(
     _, audio_kbps = audio_args(preset.profile)
     video_kbps = target_video_kbps(target_mb, duration, audio_kbps) if target_mb else None
 
-    attempts: list[dict[str, float]] = []
+    attempts: list[SizeAttempt] = []
     for attempt in range(1, MAX_SIZE_ATTEMPTS + 1):
         dest.parent.mkdir(parents=True, exist_ok=True)  # Each attempt, in case the folder was deleted or renamed since
         command = build_command(source, temp, preset, info, start, end, video_kbps, gpu, slowmo, audio_rates)
@@ -542,7 +629,7 @@ def encode(
         size_mb = temp.stat().st_size / MIB
         if not target_mb or video_kbps is None:
             break
-        attempts.append({"aimed_mb": round(target_mb, 3), "kbps": video_kbps, "mb": round(size_mb, 3)})
+        attempts.append(SizeAttempt(aimed_mb=round(target_mb, 3), kbps=video_kbps, mb=round(size_mb, 3)))
         if size_mb < SIZE_LIMIT_MB:
             break
         if attempt == MAX_SIZE_ATTEMPTS:
@@ -563,15 +650,36 @@ def encode(
     return dest
 
 
-def log_sizes(dest: pathlib.Path, preset: Preset, duration: float, attempts: list[dict[str, float]]) -> None:
-    entry = {
-        "time": time.strftime("%Y-%m-%dT%H:%M:%S"), "file": dest.name, "preset": preset.name, "target_mb": preset.target_size_mb,
-        "duration": round(duration, 2), "attempts": attempts,
-    }
+class SizeAttempt(pydantic.BaseModel):
+    """One pass of a target-size encode."""
+    aimed_mb: float  # The size it aimed for (see TARGET_OFFSETS_MB & RETRY_STEP_MB)
+    kbps: int        # The video bitrate that came to
+    mb: float        # The size it came out at
+
+
+class SizeLogEntry(pydantic.BaseModel):
+    """A line of SIZE_LOG: one target-size encode, with every pass it took."""
+    time: str
+    file: str
+    preset: str
+    target_mb: float | None
+    duration: float
+    attempts: list[SizeAttempt]
+
+
+def log_sizes(dest: pathlib.Path, preset: Preset, duration: float, attempts: list[SizeAttempt]) -> None:
+    entry = SizeLogEntry(
+        time = time.strftime("%Y-%m-%dT%H:%M:%S"),
+        file = dest.name,
+        preset = preset.name,
+        target_mb = preset.target_size_mb,
+        duration = round(duration, 2),
+        attempts = attempts,
+    )
     try:
         SIZE_LOG.parent.mkdir(parents=True, exist_ok=True)
         with SIZE_LOG.open("a", encoding="utf-8") as log:
-            log.write(json.dumps(entry) + "\n")
+            log.write(entry.model_dump_json() + "\n")
     except OSError:
         logger.exception("Couldn't log the encode's size to %s", SIZE_LOG.name)
 

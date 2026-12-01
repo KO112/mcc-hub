@@ -10,7 +10,6 @@ can be watched while their VMAF is still being measured.
 from __future__ import annotations
 
 # Standard
-import json
 import logging
 import pathlib
 import queue
@@ -61,6 +60,12 @@ class CompareEncode(pydantic.BaseModel):
     error: str | None = None
 
 
+class Score(pydantic.BaseModel):
+    """A test encode's VMAF score, saved in a `.json` beside it."""
+    vmaf: float
+    encode_seconds: int | None = None  # How long the encode took (None when an existing encode was only scored)
+
+
 def encode_path(original: pathlib.Path, variant: str) -> pathlib.Path:
     return COMPARE_DIR / f"{original.stem}.{variant}.mp4"
 
@@ -109,7 +114,7 @@ class Comparer:
                 score = path.with_suffix(".json")
                 found.append(CompareEncode(
                     variant=key, status="done", file_name=path.name, size_mb=round(path.stat().st_size / encoder.MIB, 2),
-                    vmaf=json.loads(score.read_text())["vmaf"] if score.is_file() else None, scoring=active is not None,
+                    vmaf=Score.model_validate_json(score.read_bytes()).vmaf if score.is_file() else None, scoring=active is not None,
                 ))
             elif error := self.failed.get((original.stem.lower(), key)):
                 found.append(CompareEncode(variant=key, status="failed", error=error))
@@ -189,7 +194,7 @@ class Comparer:
               encode_seconds: float | None) -> None:
         status.status = "done"  # Watchable already: the page shows it, with "Measuring VMAF…"
         score = vmaf(path, original)
-        result = {"vmaf": score} | ({"encode_seconds": round(encode_seconds)} if encode_seconds else {})
-        path.with_suffix(".json").write_text(json.dumps(result))
+        result = Score(vmaf=score, encode_seconds=round(encode_seconds) if encode_seconds else None)
+        path.with_suffix(".json").write_text(result.model_dump_json(exclude_none=True))
         logger.info("Test encode %s of %s: %.1f MiB, VMAF %.2f", variant.key, original.name,
                     path.stat().st_size / encoder.MIB, score)

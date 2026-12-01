@@ -9,7 +9,6 @@ from __future__ import annotations
 # Standard
 import contextlib
 import datetime
-import json
 import logging
 import logging.handlers
 import pathlib
@@ -45,6 +44,14 @@ COMPARE_HTML = paths.STATIC_DIR / "clip_compare.html"
 # Maps guessed from the video for clips no carnage report names one for, keyed by when the clip was saved (its file's
 # modified time, which renames keep): {"2026-09-29T22:09:48": {"clip": "In-the-Crack-01", "map": "Guardian"}}
 MAP_GUESSES_JSON = paths.DATA_DIR / "clip_map_guesses.json"
+
+
+class MapGuess(pydantic.BaseModel):
+    clip: str = ""  # The clip's name when the guess was made (just for reading the file)
+    map: str
+
+
+MAP_GUESSES = pydantic.TypeAdapter(dict[str, MapGuess])  # MAP_GUESSES_JSON's contents
 
 library = clips.ClipLibrary()
 comparer = clip_compare.Comparer()
@@ -142,16 +149,15 @@ class CompareClip(pydantic.BaseModel):
 
 
 def preset_info(preset: encoder.Preset) -> PresetInfo:
-    profile: dict[str, typing.Any] = preset.profile
-    crop = (profile.get("Cropping") or {}) if profile.get("CroppingType") == "Custom" else {}
+    profile = preset.profile
     return PresetInfo(
         name = preset.name,
         quality_label = preset.quality_label,
-        video_encoder = profile.get("VideoEncoder", ""),
-        sizing_mode = profile.get("SizingMode", "Automatic"),
-        width = profile.get("Width") or 0,
-        height = profile.get("Height") or 0,
-        crop = {side: int(crop.get(side, 0)) for side in ("Top", "Bottom", "Left", "Right")},
+        video_encoder = profile.video_encoder,
+        sizing_mode = profile.sizing_mode,
+        width = profile.width,
+        height = profile.height,
+        crop = profile.crop.model_dump(by_alias=True),
     )
 
 
@@ -185,23 +191,24 @@ def clip_game(saved_at: datetime.datetime, games: list[carnage_games.LoadedGame]
 def load_map_guesses() -> dict[str, str]:
     """Guessed maps by saved time (see MAP_GUESSES_JSON)."""
     try:
-        return {saved_at: guess["map"] for saved_at, guess in json.loads(MAP_GUESSES_JSON.read_text(encoding="utf-8")).items()}
+        guesses = MAP_GUESSES.validate_json(MAP_GUESSES_JSON.read_bytes())
     except FileNotFoundError:
         return {}
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, pydantic.ValidationError) as error:
         logger.warning("Couldn't read %s: %s", MAP_GUESSES_JSON.name, error)
         return {}
+    return {saved_at: guess.map for saved_at, guess in guesses.items()}
 
 
 def clip_summary(
     path: pathlib.Path, outputs: dict[str, list[pathlib.Path]], active: dict[str, clips.Job], games: list[carnage_games.LoadedGame],
     map_guesses: dict[str, str],
-) -> dict[str, typing.Any]:
+) -> ClipSummary:
     stat = path.stat()
     key = path.stem.lower()
     modified = datetime.datetime.fromtimestamp(stat.st_mtime)
     game = clip_game(modified, games)
-    return dict(
+    return ClipSummary(
         stem = path.stem,
         file_name = path.name,
         modified = modified,
@@ -289,7 +296,7 @@ def get_clips() -> list[ClipSummary]:
     active = library.active_jobs_by_clip()
     games = carnage_games.load_games()
     map_guesses = load_map_guesses()
-    return [ClipSummary(**clip_summary(path, outputs, active, games, map_guesses)) for path in clips.list_originals()]
+    return [clip_summary(path, outputs, active, games, map_guesses) for path in clips.list_originals()]
 
 
 @app.get("/api/clips/{stem}")
@@ -298,12 +305,12 @@ def get_clip(stem: str) -> ClipDetail:
     info = clips.probe(path)
     summary = clip_summary(path, clips.outputs_by_original(), library.active_jobs_by_clip(), carnage_games.load_games(),
                            load_map_guesses())
-    for output in summary["outputs"]:
+    for output in summary.outputs:
         try:
             output.info = clips.probe(clips.output_path(output.file_name))
         except (OSError, subprocess.CalledProcessError, KeyError, IndexError, ValueError) as error:
             logger.warning("Couldn't probe %s: %s", output.file_name, error)
-    return ClipDetail(**summary, **info.model_dump(), suggested_preset=clips.suggest_preset(path, info))
+    return ClipDetail(**dict(summary), **info.model_dump(), suggested_preset=clips.suggest_preset(path, info))
 
 
 @app.get("/api/clips/{stem}/thumb", include_in_schema=False)
