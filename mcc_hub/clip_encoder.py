@@ -515,7 +515,6 @@ def encode(
         duration += slowmo.duration
         audio_rates = probe_audio_rates(source)
 
-    dest.parent.mkdir(parents=True, exist_ok=True)
     temp = dest.with_name(dest.stem + ".partial" + dest.suffix)
 
     target_mb = preset.target_size_mb and length_adjusted_target(preset.target_size_mb, duration)
@@ -524,6 +523,7 @@ def encode(
 
     attempts: list[dict[str, float]] = []
     for attempt in range(1, MAX_SIZE_ATTEMPTS + 1):
+        dest.parent.mkdir(parents=True, exist_ok=True)  # Each attempt, in case the folder was deleted or renamed since
         command = build_command(source, temp, preset, info, start, end, video_kbps, gpu, slowmo, audio_rates)
         logger.info("Encoding %s [%.2f-%.2f]%s with %r%s%s", source.name, start, end,
                     f" + slow-mo [{slowmo.start:.2f}-{slowmo.end:.2f}] at {slowmo.speed:g}x, {slowmo.zoom:.0%} zoom" if slowmo else "", preset.name,
@@ -564,6 +564,7 @@ def log_sizes(dest: pathlib.Path, preset: Preset, duration: float, attempts: lis
         "duration": round(duration, 2), "attempts": attempts,
     }
     try:
+        SIZE_LOG.parent.mkdir(parents=True, exist_ok=True)
         with SIZE_LOG.open("a", encoding="utf-8") as log:
             log.write(json.dumps(entry) + "\n")
     except OSError:

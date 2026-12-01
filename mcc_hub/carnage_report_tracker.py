@@ -218,6 +218,7 @@ class CarnageReportTracker:
 
         ended_at = game_ended_at(report)
         dest = archive_name(report, ended_at)
+        dest.parent.mkdir(parents=True, exist_ok=True)  # In case the folder was deleted or renamed since
         shutil.copy2(report, dest)
         self.known_ids.add(game_id)
         logger.info("Archived %s -> %s", report.name, dest.name)
@@ -234,8 +235,11 @@ class CarnageReportTracker:
                 meta = None
 
             if meta:
-                meta.save_for_report(dest)
-                logger.info("Saved map info for %s: %s (%s)", dest.name, meta.map_name, meta.map_variant)
+                try:
+                    meta.save_for_report(dest)
+                    logger.info("Saved map info for %s: %s (%s)", dest.name, meta.map_name, meta.map_variant)
+                except OSError:  # E.g. the report was moved or deleted meanwhile: give up on it rather than retry forever
+                    logger.exception("Couldn't save map info for %s", dest.name)
             if meta or time.time() > give_up_at:
                 del self.pending_films[dest]
 

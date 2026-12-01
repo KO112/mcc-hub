@@ -160,7 +160,7 @@ class Comparer:
     def encode(self, original: pathlib.Path, variant: Variant, status: CompareEncode) -> None:
         dest = encode_path(original, variant.key)
         partial = dest.with_name(f"{original.stem}.{variant.key}.partial.mp4")
-        COMPARE_DIR.mkdir(exist_ok=True)
+        COMPARE_DIR.mkdir(parents=True, exist_ok=True)
         if dest.is_file():
             return self.score(dest, original, variant, status, None)
         duration = encoder.probe(original).duration

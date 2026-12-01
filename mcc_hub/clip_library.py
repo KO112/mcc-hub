@@ -189,7 +189,7 @@ def move_stray_encodes() -> None:
             if dest.exists():
                 logger.warning("Not moving %s: already exists in %s", path.name, dest.parent.name)
                 continue
-            dest.parent.mkdir(exist_ok=True)
+            dest.parent.mkdir(parents=True, exist_ok=True)
             try:
                 path.rename(dest)
                 logger.info("Moved %s into %s", path.name, dest.parent.name)
@@ -319,8 +319,13 @@ def load_state() -> State:
 
 
 def save_state(state: State) -> None:
-    CACHE_DIR.mkdir(exist_ok=True)
-    STATE_FILE.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+    """Never raises (it's called from the workers' error handling): a failure is logged, & the state is still kept in
+    memory, so it's saved with the next change."""
+    try:
+        STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+        STATE_FILE.write_text(state.model_dump_json(indent=2), encoding="utf-8")
+    except OSError:
+        logger.exception("Couldn't save %s", STATE_FILE)
 
 
 ####################################################################################################

@@ -460,7 +460,7 @@ def get_edited_video(file_name: str) -> FileResponse:
 
 
 def configure_logging() -> None:
-    LOG_DIR.mkdir(exist_ok=True)
+    LOG_DIR.mkdir(parents=True, exist_ok=True)
     handlers: list[logging.Handler] = [
         logging.handlers.RotatingFileHandler(LOG_DIR / "mcc_hub.log", maxBytes=1_000_000, backupCount=3, encoding="utf-8"),
     ]
