@@ -1,0 +1,2 @@
+# LF line endings only, whatever core.autocrlf says
+* text=auto eol=lf

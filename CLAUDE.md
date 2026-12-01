@@ -74,6 +74,7 @@ It uses the shared venv one level up (`../.venv`, not `MCC/.venv`). It starts at
 ## Conventions
 
 - UI labels use Title Case. Sentences and tooltips use sentence case.
+- Text files use LF line endings only (`.gitattributes` enforces it in Git).
 - Python imports name modules, never what's in them: `import typing` then `typing.Literal`, `from . import paths` then `paths.DATA_DIR`. `from __future__ import annotations` is the only `from x import Name`.
 - Any script or test that runs ffmpeg or VMAF calls `clip_encoder.limit_cpu()` first. It uses 14 of 16 cores at below normal priority.
 - Check layout changes at window widths of 1280, 1707 and 2560 px.
