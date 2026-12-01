@@ -3,12 +3,11 @@
 - Originals stay in `CLIPS_DIR`; encodes go in subfolders of it, named after their original:
   - `AUTO_DIR/<clip>-auto.mp4`: the automatic full-length encode with the suggested preset
   - `OUTPUT_DIR/<clip>-<quality>-<start>-<end>[-slow-<start>-<end>-<speed>x[-zoom-<percent>]][-<preset>].mp4`: manual edits
-    (VidCoder's `{source}-{quality}-{range}` format), optionally with a slow-mo range replayed at the end (magnified)
-- A watcher thread queues an automatic encode for every clip that has no encodes yet (newest first), once
-  NVIDIA has finished writing it. It also moves stray encodes (from `CLIPS_DIR`, or auto ones in `OUTPUT_DIR`) where
-  they belong.
-- Jobs (encodes and renames) run on a pool of workers on the GPU (`ENCODER_SLOTS`), manual ones ahead
-  of automatic ones. A clip only ever has one job running at a time, so renames never race an encode reading it.
+      (VidCoder's `{source}-{quality}-{range}` format), optionally with a slow-mo range replayed at the end (magnified)
+- A watcher thread queues an automatic encode for every clip that has no encodes yet (newest first), once NVIDIA has finished writing it.
+  It also moves stray encodes (from `CLIPS_DIR`, or auto ones in `OUTPUT_DIR`) where they belong.
+- Jobs (encodes and renames) run on a pool of workers on the GPU (`ENCODER_SLOTS`), manual ones ahead of automatic ones.
+  A clip only ever has one job running at a time, so renames never race an encode reading it.
 
 Normally started as background threads by `app.py`.
 """
@@ -53,9 +52,9 @@ STABLE_SECONDS = 10.0  # A new clip must be this old (and not growing) before it
 RENAME_TIMEOUT = 15.0  # Keep retrying a rename this long while e.g. the browser still has the file open
 JOB_HISTORY = 200
 
-# One encode worker per entry, each pinned to a CUDA device. Only the RTX 4090 (0) can encode AV1: three at once on its
-# two NVENC engines was ~17% faster than two, a fourth only ~6% more (2026-10-31). The RTX 3080 Ti (1) can add a
-# worker of its own if the presets ever go back to HEVC
+# One encode worker per entry, each pinned to a CUDA device
+# Only the RTX 4090 (0) can encode AV1: three at once on its two NVENC engines was ~17% faster than two, a fourth only ~6% more (2026-10-31)
+# The RTX 3080 Ti (1) can add a worker of its own if the presets ever go back to HEVC
 ENCODER_SLOTS = (0, 0, 0)
 
 TIME_PATTERN = r"\d+\.\d\d\.\d\d(?:\.\d+)?"
@@ -235,8 +234,8 @@ def thumbnail(stem: str) -> pathlib.Path:
 
 
 def playback_file(source: pathlib.Path) -> pathlib.Path:
-    """What the browser should play for an original: the original itself, or for one with the mic on its own track, a
-        cached copy with it mixed in (the browser only plays the first audio track)."""
+    """What the browser should play for an original: the original itself, or for one with the mic on its own track,
+          a cached copy with it mixed in (the browser only plays the first audio track)."""
     if (info := probe(source)).audio_tracks < 2:
         return source
     mixed = MIXED_DIR / f"{source.stem}.mp4"
@@ -250,9 +249,9 @@ def playback_file(source: pathlib.Path) -> pathlib.Path:
 
 
 def forget_mixed(stem: str) -> None:
-    """Drop a clip's mixed copy (remade on demand). One in use (being played, as when renaming the clip in the editor)
-        stays until prune_mixed gets it, harmlessly: it's remade if another clip takes the name, since it's stamped with this
-        clip's mtime."""
+    """Drop a clip's mixed copy (remade on demand).
+        One in use (being played, as when renaming the clip in the editor) stays until prune_mixed gets it, harmlessly:
+          it's remade if another clip takes the name, since it's stamped with this clip's mtime."""
     for path in MIXED_DIR.glob(f"{glob_escape(stem)}.mp4"):
         with contextlib.suppress(OSError):
             path.unlink()
@@ -283,8 +282,7 @@ def suggest_preset(clip: pathlib.Path, info: encoder.VideoInfo) -> str:
     """Pick a preset from the clip's shape (also used for the automatic encodes):
         - Below 1:1 (e.g. 1200x1920): the 32:9 game view squished horizontally -> "MCC - Unsquish"
         - 1920x1080: the 32:9 view squished to half width -> "MCC - Unsquish (16:9)"
-        - 1902x990: the 32:9 view squished to 1902 wide (2026-11-01) -> "MCC - Normalize" (crops the middle half, scales
-          it up to 2560x1440)
+        - 1902x990: the 32:9 view squished to 1902 wide (2026-11-01) -> "MCC - Normalize" (crops the middle half, scales it up to 2560x1440)
         - Other 16:9 (e.g. 2560x1440): a true 16:9 view, nothing to crop -> "MCC - No Crop"
         - Anything else (normally 5120x1440): crop the middle 16:9 -> "MCC"
     """
@@ -306,8 +304,8 @@ def suggest_preset(clip: pathlib.Path, info: encoder.VideoInfo) -> str:
 
 
 ####################################################################################################
-# Persistent state (automatic encodes the watcher mustn't redo: ones that failed, so it doesn't retry them forever, &
-# ones the user recycled)
+# Persistent state
+#   (automatic encodes the watcher mustn't redo: ones that failed, so it doesn't retry them forever, & ones the user recycled)
 
 
 class State(pydantic.BaseModel):
@@ -328,8 +326,8 @@ def load_state() -> State:
 
 
 def save_state(state: State) -> None:
-    """Never raises (it's called from the workers' error handling): a failure is logged, & the state is still kept in
-        memory, so it's saved with the next change."""
+    """Never raises (it's called from the workers' error handling): a failure is logged, & the state is still kept in memory,
+          so it's saved with the next change."""
     try:
         STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
         STATE_FILE.write_text(state.model_dump_json(indent=2), encoding="utf-8")
@@ -542,8 +540,8 @@ class ClipLibrary:
         key = source.stem.lower()
         self._claim(key)
         try:
-            # The original goes first: if it can't be moved nothing is lost, and once it's gone the watcher won't queue
-            # a fresh automatic encode for a clip whose encodes are disappearing
+            # The original goes first: if it can't be moved nothing is lost,
+            #   and once it's gone the watcher won't queue a fresh automatic encode for a clip whose encodes are disappearing
             recycled = []
             for path in [source, *outputs_by_original().get(key, [])]:
                 recycle(path)
@@ -650,8 +648,8 @@ class ClipLibrary:
             stop_event.wait(POLL_INTERVAL)
 
     def _scan(self, sizes: dict[pathlib.Path, int]) -> None:
-        """Queue an automatic encode of each clip that has none (nor a failed or recycled one) once it's fully written. `sizes` holds
-            the sizes seen last poll."""
+        """Queue an automatic encode of each clip that has none (nor a failed or recycled one) once it's fully written.
+            `sizes` holds the sizes seen last poll."""
         move_stray_encodes()
         outputs = outputs_by_original()
         active = self.active_jobs_by_clip()

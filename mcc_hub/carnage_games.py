@@ -1,8 +1,9 @@
 """Load the archived Halo 3 carnage reports, and match clips to the games they were recorded in.
 
-Used by `carnage_report_routes.py` (a game's clips) and `app.py` (a clip's game). A clip is matched by when
-NVIDIA saved it, i.e. its file's modified time (which renames keep): an instant replay ends on the moment it was saved,
-so that moment falls inside the game, or shortly after it ended (the clip then shows how it ended).
+Used by `carnage_report_routes.py` (a game's clips) and `app.py` (a clip's game).
+A clip is matched by when NVIDIA saved it, i.e. its file's modified time (which renames keep):
+  an instant replay ends on the moment it was saved, so that moment falls inside the game, or shortly after it ended
+  (the clip then shows how it ended).
 """
 
 # Delay annotations evaluation to allow forward references
@@ -25,8 +26,9 @@ logger = logging.getLogger("carnage_games")
 
 SAVED_AFTER_GAME = datetime.timedelta(seconds=60)  # A clip saved this long after a game ended still shows its end
 
-# A longer break between games starts a new session. Games in a row are usually 1-5 min apart (up to ~25 between some),
-# while separate sessions are hours or days apart, so this allows for a short break without joining separate nights
+# A longer break between games starts a new session
+# Games in a row are usually 1-5 min apart (up to ~25 between some), while separate sessions are hours or days apart,
+#   so this allows for a short break without joining separate nights
 SESSION_BREAK = datetime.timedelta(minutes=60)
 
 
@@ -103,8 +105,8 @@ def load_games() -> list[LoadedGame]:
 
 
 def session_starts(games: list[LoadedGame]) -> dict[str, datetime.datetime]:
-    """When the session each game (by game ID) was played in started, i.e. its first game started. A session runs until
-        there's a break of over `SESSION_BREAK` between one game ending and the next starting."""
+    """When the session each game (by game ID) was played in started, i.e. its first game started.
+        A session runs until there's a break of over `SESSION_BREAK` between one game ending and the next starting."""
     result: dict[str, datetime.datetime] = {}
     session_start = session_end = None
     for game in sorted(games, key=lambda game: game.started_at):
@@ -125,8 +127,8 @@ def clip_saved_at(clip: pathlib.Path) -> datetime.datetime:
 
 
 def game_at(games: list[LoadedGame], saved_at: datetime.datetime) -> LoadedGame | None:
-    """The game a clip saved at `saved_at` was recorded in: the one being played then (the shortest, if reports
-        overlap), or failing that the one that had just ended."""
+    """The game a clip saved at `saved_at` was recorded in: the one being played then (the shortest, if reports overlap),
+          or failing that the one that had just ended."""
     playing = [game for game in games if game.started_at <= saved_at <= game.ended_at]
     if playing:
         return min(playing, key=lambda game: game.ended_at - game.started_at)

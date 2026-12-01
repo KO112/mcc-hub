@@ -183,7 +183,7 @@ def filter_games(
     games: list[carnage_games.LoadedGame], game_types: list[str], min_minutes: float, min_players: int,
 ) -> list[carnage_games.LoadedGame]:
     """The games of any of `game_types` (any type if none) that lasted at least `min_minutes`,
-        with at least `min_players` in their carnage report."""
+          with at least `min_players` in their carnage report."""
     return [
         game for game in games
         if of_game_types(game, game_types) and game.duration_seconds >= min_minutes * 60
@@ -256,8 +256,8 @@ def kd_ratio(kills: int, deaths: int) -> float:
 
 
 def stat_column(field: str) -> Column:
-    """The "kills_<type>" fields go under a "Kills" group, titled by type alone,
-        the TOTAL_FIELDS under "Totals" & Kill Streak under "Life". Titles after Score & Standing can wrap."""
+    """The "kills_<type>" fields go under a "Kills" group, titled by type alone, the TOTAL_FIELDS under "Totals" & Kill Streak under "Life".
+        Titles after Score & Standing can wrap."""
     if field.startswith("kills_"):
         return Column(key=field, label=field.removeprefix("kills_").capitalize(), kind="float", group="Kills", wrap=True)
     group = "Totals" if field in TOTAL_FIELDS else "Life" if field == "most_kills_in_a_row" else None
@@ -328,8 +328,9 @@ def kill_columns(prefix: str = "", group: str | None = None) -> list[Column]:
 
 
 def in_window(games: list[carnage_games.LoadedGame], mode: str, n: int) -> list[carnage_games.LoadedGame]:
-    """The games in the last `n` sessions (that have any of `games`), days or weeks, in those modes ("games" mode is
-        applied per player or pairing). Sessions are worked out from all the games, so filtering can't split one up."""
+    """The games in the last `n` sessions (that have any of `games`), days or weeks, in those modes
+          ("games" mode is applied per player or pairing).
+        Sessions are worked out from all the games, so filtering can't split one up."""
     if mode == "sessions" and n > 0:
         session_of = carnage_games.session_starts(carnage_games.load_games())
         recent = set(sorted({session_of[game.game_id] for game in games}, reverse=True)[:n])
@@ -349,8 +350,8 @@ def win_share(game: carnage_games.LoadedGame, player: model.Player) -> float:
 
 
 def averages_table(games: list[carnage_games.LoadedGame], mode: str, n: int, game_types: list[str]) -> StatsTable:
-    """Per-player averages over the window: last `n` games of `game_types` per player, or the games of `game_types` in
-        the last `n` sessions/days/weeks (of any type, so the last session is the last one played)."""
+    """Per-player averages over the window: last `n` games of `game_types` per player,
+          or the games of `game_types` in the last `n` sessions/days/weeks (of any type, so the last session is the last one played)."""
     by_player: dict[str, list[model.Player]] = {}
     shares: dict[str, list[float]] = {}
     for game in in_window(games, mode, n):  # Newest first
@@ -390,8 +391,9 @@ PAIRING_FIELDS = ["kills", "assists", "deaths", "score"]  # Averaged per game fo
 
 
 def pairings_table(games: list[carnage_games.LoadedGame], mode: str, n: int, game_types: list[str]) -> StatsTable:
-    """Every two players who were teammates: how they did together & each of them. Over the last `n` games per pairing,
-        or games in the last `n` sessions/days/weeks; of `game_types` either way (as in `averages_table`)."""
+    """Every two players who were teammates: how they did together & each of them.
+        Over the last `n` games per pairing, or games in the last `n` sessions/days/weeks; of `game_types` either way
+          (as in `averages_table`)."""
     by_pair: dict[tuple[str, str], list[tuple[model.Player, model.Player]]] = {}
     shares: dict[tuple[str, str], list[float]] = {}
     for game in in_window(games, mode, n):  # Newest first

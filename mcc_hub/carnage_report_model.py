@@ -1,5 +1,5 @@
-"""Models for MCC's Halo 3 multiplayer carnage reports (`mpcarnagereport*.xml`), parsed with pydantic-xml, plus the map
-& start time recovered from each game's theater film (`GameMetadata`, a JSON sidecar next to each archived report).
+"""Models for MCC's Halo 3 multiplayer carnage reports (`mpcarnagereport*.xml`), parsed with pydantic-xml,
+  plus the map & start time recovered from each game's theater film (`GameMetadata`, a JSON sidecar next to each archived report).
 """
 
 # Delay annotations evaluation to avoid circular imports & allow forward references
@@ -167,8 +167,7 @@ class MultiplayerCarnageReport(pydantic_xml.BaseXmlModel, tag="MultiplayerCarnag
 
 
 ####################################################################################################
-# Extra game metadata (map, start time) recovered from MCC's theater film, saved as a JSON sidecar
-# next to each archived report
+# Extra game metadata (map, start time) recovered from MCC's theater film, saved as a JSON sidecar next to each archived report
 
 
 class GameMetadata(pydantic.BaseModel):

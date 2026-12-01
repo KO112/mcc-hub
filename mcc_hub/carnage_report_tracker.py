@@ -1,13 +1,12 @@
 """Watch MCC's temp folder & archive every new carnage report (plus map info from its theater film).
 
-MCC overwrites a single `mpcarnagereport*.xml` file (whose name changes between game builds) after
-every game. Each new report is copied into `./data/carnage-reports` as `<original-name>_<game-end-stamp>.xml`,
-de-duplicated by `GameUniqueId`. If a matching theater film is found, a `.json` sidecar with the map
-name/variant & game start time is written next to it. Reports moved into `./data/carnage-reports/archive` (by hand) are
-left out of the stats, but still count as seen, so they aren't copied back while MCC still has them.
+MCC overwrites a single `mpcarnagereport*.xml` file (whose name changes between game builds) after every game.
+Each new report is copied into `./data/carnage-reports` as `<original-name>_<game-end-stamp>.xml`, de-duplicated by `GameUniqueId`.
+If a matching theater film is found, a `.json` sidecar with the map name/variant & game start time is written next to it.
+Reports moved into `./data/carnage-reports/archive` (by hand) are left out of the stats, but still count as seen,
+  so they aren't copied back while MCC still has them.
 
-Can be run standalone (`python -m mcc_hub.carnage_report_tracker`), but is normally started as a background
-thread by `app.py`.
+Can be run standalone (`python -m mcc_hub.carnage_report_tracker`), but is normally started as a background thread by `app.py`.
 """
 
 # Standard
@@ -40,8 +39,8 @@ ARCHIVE_NAME_RE = re.compile(r"^(?P<stem>.+)_(?P<stamp>\d{4}-\d\d-\d\d_\d\d-\d\d
 GAME_ID_RE = re.compile(rb'<GameUniqueId GameUniqueId="([^"]*)"')
 GAME_TYPE_RE = re.compile(rb'<GameTypeName GameTypeName="([^"]*)"')
 
-# Halo 3 internal scenario names -> display names. Film files only keep the first 7 characters
-# (e.g. "asq_warehou_6671299C_6ACDA250.mov" -> Foundry).
+# Halo 3 internal scenario names -> display names
+# Film files only keep the first 7 characters (e.g. "asq_warehou_6671299C_6ACDA250.mov" -> Foundry)
 HALO3_MAPS = {
     "armory": "Rat's Nest",
     "bunkerworld": "Standoff",
@@ -155,8 +154,8 @@ def parse_film(film_path: pathlib.Path, game_type: str | None) -> model.GameMeta
 
 
 def find_film_metadata(report_path: pathlib.Path, ended_at: datetime.datetime) -> model.GameMetadata | None:
-    """Map & start time info for a report, from the theater film saved closest to when its game ended (within FILM_MATCH_WINDOW) that
-        matches its game type."""
+    """Map & start time info for a report, from the theater film saved closest to when its game ended (within FILM_MATCH_WINDOW)
+          that matches its game type."""
     match = GAME_TYPE_RE.search(report_path.read_bytes())
     game_type = match[1].decode() if match else None
     end_ts = ended_at.timestamp()

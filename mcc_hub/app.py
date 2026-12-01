@@ -41,8 +41,8 @@ LOG_DIR = paths.DATA_DIR / "logs"
 INDEX_HTML = paths.STATIC_DIR / "clip_editor.html"
 COMPARE_HTML = paths.STATIC_DIR / "clip_compare.html"
 
-# Maps guessed from the video for clips no carnage report names one for, keyed by when the clip was saved (its file's
-# modified time, which renames keep): {"2026-09-29T22:09:48": {"clip": "In-the-Crack-01", "map": "Guardian"}}
+# Maps guessed from the video for clips no carnage report names one for, keyed by when the clip was saved
+#   (its file's modified time, which renames keep): {"2026-09-29T22:09:48": {"clip": "In-the-Crack-01", "map": "Guardian"}}
 MAP_GUESSES_JSON = paths.DATA_DIR / "clip_map_guesses.json"
 
 
@@ -416,8 +416,8 @@ def cancel_job(job_id: int) -> clips.Job:
 def reveal_file(folder: typing.Literal["clips", "edited"], file_name: str) -> None:
     """Open Explorer with the file selected."""
     path = media_file(folder, file_name).path
-    # Explorer parses its own command line: the path must be quoted after "/select," (a list argument would quote the
-    # whole "/select,<path>" when the path has spaces, which Explorer ignores and just opens Documents)
+    # Explorer parses its own command line: the path must be quoted after "/select,"
+    #   (a list argument would quote the whole "/select,<path>" when the path has spaces, which Explorer ignores and just opens Documents)
     subprocess.Popen(f'explorer.exe /select,"{path}"')
 
 

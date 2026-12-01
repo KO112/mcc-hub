@@ -1,9 +1,10 @@
 """Test encodes of whole originals at a few quality levels, to compare by eye against the original (the Compare page).
 
-Each one is `COMPARE_DIR/<clip>.<variant>.mp4` (video only: the page plays the original's audio), with its VMAF against
-the original in a `.json` beside it. All are on the GPU (the user doesn't want to wait for CPU encodes): NVENC AV1 at a
-ladder of quality levels. Encodes run one at a time in a thread of their own, separate from the clip encode queue, and
-can be watched while their VMAF is still being measured.
+Each one is `COMPARE_DIR/<clip>.<variant>.mp4` (video only: the page plays the original's audio),
+  with its VMAF against the original in a `.json` beside it.
+All are on the GPU (the user doesn't want to wait for CPU encodes): NVENC AV1 at a ladder of quality levels.
+Encodes run one at a time in a thread of their own, separate from the clip encode queue,
+  and can be watched while their VMAF is still being measured.
 """
 
 # Delay annotations evaluation to allow forward references
@@ -43,7 +44,8 @@ class Variant(pydantic.BaseModel):
     note: str
 
 
-# Higher CQ = smaller & worse (AV1 NVENC takes 1-63). On We-Suck-01, CQ 42 was ~26% of the original, CQ 48 ~15%.
+# Higher CQ = smaller & worse (AV1 NVENC takes 1-63)
+# On We-Suck-01, CQ 42 was ~26% of the original, CQ 48 ~15%
 VARIANTS = {variant.key: variant for variant in (
     Variant(key=f"nvenc-cq{cq}", label=f"NVENC AV1 CQ {cq}", args=[*NVENC, "-cq", str(cq)], note="RTX 4090, slowest preset · ~30 s")
     for cq in (30, 36, 42, 48, 54)
@@ -184,8 +186,8 @@ class Comparer:
         command = [
             encoder.FFMPEG, "-hide_banner", "-v", "error", "-y", "-hwaccel", "cuda", "-i", str(original),
             *variant.args,
-            # The original's exact frame timestamps, so the page can pair frames by time (by default the encoder rounds
-            # them to its nominal 240 fps, up to 4 ms off)
+            # The original's exact frame timestamps, so the page can pair frames by time
+            #   (by default the encoder rounds them to its nominal 240 fps, up to 4 ms off)
             "-an", "-fps_mode", "passthrough", "-enc_time_base:v", "demux", "-video_track_timescale", "90000",
             "-progress", "pipe:1", "-nostats", str(partial),
         ]
