@@ -41,7 +41,7 @@ Outside this folder:
 - **MCC's reports:** `~/AppData/LocalLow/MCC/Temporary`.
 - **VidCoder presets:** rows in `%APPDATA%/VidCoder/VidCoder.sqlite`, not files. Close VidCoder and back the DB up before editing it.
 
-`data/carnage-reports`, `data/logs` and `data/encode_sizes.jsonl` (which every encode appends to) aren't in Git. The reports are backed up to Google Drive.
+`data/` isn't in Git (it's backed up to Google Drive).
 
 
 

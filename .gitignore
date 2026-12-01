@@ -2,8 +2,6 @@
 __pycache__/
 .ipynb_checkpoints/
 
-# Data that isn't code (the carnage reports are backed up to Google Drive)
-data/carnage-reports/
-data/logs/
-data/encode_sizes.jsonl
+# Everything the app reads & writes (the reports, logs, map guesses...), backed up to Google Drive
+data/
 *.log
