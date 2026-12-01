@@ -20,10 +20,14 @@ allGameTypesOption.classList.add("all");
 const gameTypeList = el("div", { class: "multi-list", role: "listbox", "aria-multiselectable": "true", hidden: true },
   allGameTypesOption, el("div", { class: "hint" }, "Ctrl+click to add or remove one · Shift+click to add a range"));
 const minMinutesInput = el("input", { type: "number", min: 0, step: 0.5, "aria-label": "Minimum length in minutes" });
+const minPlayersInput = el("input", { type: "number", min: 0, step: 1, "aria-label": "Minimum number of players" });
 const filters = el("div", { class: "filters" },
   el("div", { class: "filter" }, "Game Type", el("div", { class: "multi" }, gameTypeButton, gameTypeList)),
-  el("label", { class: "filter", title: "Leave out games shorter than this (0 = keep all)" }, "Min Length", minMinutesInput, "min"));
+  el("label", { class: "filter", title: "Leave out games shorter than this (0 = keep all)" }, "Min Length", minMinutesInput, "min"),
+  el("label", { class: "filter", title: "Leave out games with fewer players than this in their carnage report (0 = keep all)" },
+    "Min Players", minPlayersInput));
 minMinutesInput.value = store.get("minMinutes") ?? "3";
+minPlayersInput.value = store.get("minPlayers") ?? "4";
 
 function el(tag, attrs = {}, ...children) {
   const node = document.createElement(tag);
@@ -89,18 +93,23 @@ document.addEventListener("keydown", event => {
   if (event.key === "Escape" && !gameTypeList.hidden) { openGameTypes(false); gameTypeButton.focus(); }
 });
 
-// Query string for the filters (no game types = all game types, min length 0 = any)
+// Query string for the filters (no game types = all game types, min length or players 0 = any)
 function minMinutes() {
   return Math.max(0, Number(minMinutesInput.value) || 0);
+}
+function minPlayers() {
+  return Math.max(0, Math.floor(Number(minPlayersInput.value) || 0));
 }
 function filtersQuery(prefix = "&") {
   const params = new URLSearchParams();
   for (const type of pickedGameTypes()) params.append("game_type", type);
   if (minMinutes()) params.set("min_minutes", minMinutes());
+  if (minPlayers()) params.set("min_players", minPlayers());
   return params.size ? prefix + params : "";
 }
 function gamesCountLabel(count) {
-  const length = minMinutes() ? ` of ${minMinutes()}+ min` : "";
+  const limits = [minMinutes() && `${minMinutes()}+ min`, minPlayers() && `${minPlayers()}+ players`].filter(Boolean);
+  const length = limits.length ? ` of ${limits.join(", ")}` : "";
   const types = pickedGameTypes();
   return `${count} ${types.length === 1 ? `${types[0]} ` : ""}game${count === 1 ? "" : "s"}${length} archived`
     + (types.length > 1 ? ` · ${types.length} game types` : "");
@@ -589,6 +598,10 @@ async function loadGameTypes() {
 
 minMinutesInput.addEventListener("change", () => {
   store.set("minMinutes", String(minMinutes()));
+  route();
+});
+minPlayersInput.addEventListener("change", () => {
+  store.set("minPlayers", String(minPlayers()));
   route();
 });
 loadGameTypes().then(route);

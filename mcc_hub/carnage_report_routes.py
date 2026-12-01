@@ -171,9 +171,16 @@ def of_game_types(game: LoadedGame, game_types: list[str]) -> bool:
     return not game_types or game.report.game_type_name.value in game_types
 
 
-def filter_games(games: list[LoadedGame], game_types: list[str], min_minutes: float) -> list[LoadedGame]:
-    """The games of any of `game_types` (any type if none) that lasted at least `min_minutes`."""
-    return [game for game in games if of_game_types(game, game_types) and game.duration_seconds >= min_minutes * 60]
+def filter_games(
+    games: list[LoadedGame], game_types: list[str], min_minutes: float, min_players: int,
+) -> list[LoadedGame]:
+    """The games of any of `game_types` (any type if none) that lasted at least `min_minutes`, with at least
+    `min_players` in their carnage report."""
+    return [
+        game for game in games
+        if of_game_types(game, game_types) and game.duration_seconds >= min_minutes * 60
+        and len(game.players) >= min_players
+    ]
 
 
 ####################################################################################################
@@ -486,8 +493,9 @@ def get_stats(
     n: int = fastapi.Query(0, ge=0),
     game_type: list[str] = fastapi.Query([]),  # Any of these (repeated), or any type if none
     min_minutes: float = fastapi.Query(0, ge=0),
+    min_players: int = fastapi.Query(0, ge=0),
 ) -> StatsResponse:
-    games = filter_games(load_games(), [], min_minutes)  # The game types apply after picking the sessions
+    games = filter_games(load_games(), [], min_minutes, min_players)  # The game types apply after picking the sessions
     table = averages_table(games, mode, n, game_type)
     game_count = sum(of_game_types(game, game_type) for game in games)
     return StatsResponse(mode=mode, n=n, game_count=game_count, stats=table)
@@ -499,8 +507,9 @@ def get_pairings(
     n: int = fastapi.Query(0, ge=0),
     game_type: list[str] = fastapi.Query([]),  # Any of these (repeated), or any type if none
     min_minutes: float = fastapi.Query(0, ge=0),
+    min_players: int = fastapi.Query(0, ge=0),
 ) -> StatsResponse:
-    games = filter_games(load_games(), [], min_minutes)  # The game types apply after picking the sessions
+    games = filter_games(load_games(), [], min_minutes, min_players)  # The game types apply after picking the sessions
     table = pairings_table(games, mode, n, game_type)
     game_count = sum(of_game_types(game, game_type) for game in games)
     return StatsResponse(mode=mode, n=n, game_count=game_count, stats=table)
@@ -513,7 +522,10 @@ def get_game_types() -> list[str]:
 
 @router.get("/api/games")
 def get_games(
-    game_type: list[str] = fastapi.Query([]), min_minutes: float = fastapi.Query(0, ge=0), player: str | None = None,
+    game_type: list[str] = fastapi.Query([]),
+    min_minutes: float = fastapi.Query(0, ge=0),
+    min_players: int = fastapi.Query(0, ge=0),
+    player: str | None = None,
 ) -> list[GameSummary]:
     """The games (newest first) of any of the game types (all if none), optionally just those `player` (a gamertag,
     any case) played in."""
@@ -522,7 +534,7 @@ def get_games(
     session_of = carnage_games.session_starts(games)
     return [
         game_summary(game, session_start=session_of[game.game_id], clip_count=len(game_clips.get(game.game_id, [])))
-        for game in filter_games(games, game_type, min_minutes)
+        for game in filter_games(games, game_type, min_minutes, min_players)
         if not player or any(p.gamertag.lower() == player.lower() for p in game.players)
     ]
 
