@@ -1,0 +1,9 @@
+# Python
+__pycache__/
+.ipynb_checkpoints/
+
+# Data that isn't code (the carnage reports are backed up to Google Drive)
+Carnage-Reports/
+clip_cache/
+logs/
+*.log
